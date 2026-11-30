@@ -155,14 +155,14 @@ plugin-install-remote-% : SSH=ssh $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST)
 plugin-install-remote-% : REMOTE_TEST_HOME=$(shell ssh $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST) 'echo $$HOME')
 
 system-files-install:
-	-cp -af system_files/* $(DESTDIR)/
+	-rsync -a --chown=root:root --chmod=go-w system_files/* $(DESTDIR)/
 
 system-files-install-local:
 	@./scripts/install-local.sh "$(RESTART_COCKPIT)"
 
 system-files-install-remote:
 # No --delete here: the destination is /, so pruning would target the whole filesystem.
-	-rsync -avh --exclude '__pycache__/' --exclude '.pytest_cache/' system_files/* $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST):$(DESTDIR)/
+	-rsync -avh --chown=root:root --chmod=go-w --exclude '__pycache__/' --exclude '.pytest_cache/' system_files/* $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST):$(DESTDIR)/
 	-ssh $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST) 'mkdir -p $(DESTDIR)/opt/45drives/houston/scheduler/tests'
 	-rsync -avh --delete --exclude '__pycache__/' --exclude '.pytest_cache/' tests/ $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST):$(DESTDIR)/opt/45drives/houston/scheduler/tests/
 	-ssh $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST) 'chmod +x $(DESTDIR)/opt/45drives/houston/scheduler/tests/*.sh || true'
