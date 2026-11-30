@@ -1,3 +1,3 @@
-## task scheduler 1.9.13-1
+## task scheduler 1.9.13-2
 
-* Fixes ownership issues with /etc directories
+* Fix build errors

@@ -1,3 +1,9 @@
+cockpit-scheduler (1.9.13-2jammy) jammy; urgency=medium
+
+  * Fix build errors
+
+ -- Jordan Keough <jkeough@45drives.com>  Mon, 30 Nov 2026 07:20:20 -0400
+
 cockpit-scheduler (1.9.13-1jammy) jammy; urgency=medium
 
   * Fixes ownership issues with /etc directories
