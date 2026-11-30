@@ -155,7 +155,14 @@ plugin-install-remote-% : SSH=ssh $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST)
 plugin-install-remote-% : REMOTE_TEST_HOME=$(shell ssh $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST) 'echo $$HOME')
 
 system-files-install:
-	-rsync -a --chown=root:root --chmod=go-w system_files/* $(DESTDIR)/
+	test -d system_files && find system_files -type f \
+		! -path '*/__pycache__/*' \
+		! -path '*/.pytest_cache/*' \
+		-printf '%P\n' | while IFS= read -r rel; do \
+		mode=0644; \
+		if [ -x "system_files/$$rel" ]; then mode=0755; fi; \
+		install -D -m "$$mode" "system_files/$$rel" "$(DESTDIR)/$$rel" || exit 1; \
+	done
 
 system-files-install-local:
 	@./scripts/install-local.sh "$(RESTART_COCKPIT)"
