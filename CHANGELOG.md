@@ -1,3 +1,3 @@
-## task scheduler 1.10.0-1
+## task scheduler 1.10.0-2
 
-* Harden security, fix UI and packaging issues, and migrate built-in OAuth refresh to the proxy.
+* Adds the missing requests dependency and preserves custom scheduler settings across package upgrades.
