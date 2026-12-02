@@ -27,6 +27,14 @@ PLUGIN_SRCS=scheduler
 REMOTE_TEST_HOST=192.168.123.5
 REMOTE_TEST_USER=root
 
+# Keep per-user remote installs usable without permission to chown to root.
+REMOTE_RSYNC_FLAGS=$(if $(filter root,$(REMOTE_TEST_USER)),--chown=root:root) --chmod=go-w
+
+# Vite reads the package release from the build environment.
+ifdef OS_PACKAGE_RELEASE
+export OS_PACKAGE_RELEASE
+endif
+
 # Restarts cockpit after install
 RESTART_COCKPIT?=0
 
@@ -139,7 +147,7 @@ plugin-install-% plugin-install-local-% plugin-install-remote-%:
 	@echo Copying files
 	@if test -z "$(SSH)"; then \
 		cp -af $*/dist/* $(DESTDIR)$(INSTALL_PREFIX)/$*$(INSTALL_SUFFIX); else \
-		rsync -avh --delete $*/dist/ $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST):$(DESTDIR)$(INSTALL_PREFIX)/$*$(INSTALL_SUFFIX)/; \
+		rsync -avh $(REMOTE_RSYNC_FLAGS) --delete $*/dist/ $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST):$(DESTDIR)$(INSTALL_PREFIX)/$*$(INSTALL_SUFFIX)/; \
 	fi
 	@echo -e $(call greentext,Done installing $*)
 	@echo
@@ -170,8 +178,11 @@ system-files-install-local:
 system-files-install-remote:
 # No --delete here: the destination is /, so pruning would target the whole filesystem.
 	-rsync -avh --chown=root:root --chmod=go-w --exclude '__pycache__/' --exclude '.pytest_cache/' system_files/* $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST):$(DESTDIR)/
+	# Root imports these scripts; caches left by a non-root run would let that user plant bytecode.
+	ssh $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST) 'find $(DESTDIR)/opt/45drives/houston/scheduler -type d \( -name __pycache__ -o -name .pytest_cache \) \( ! -user root -o -perm /022 \) -prune -exec rm -rf -- {} +'
 	-ssh $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST) 'mkdir -p $(DESTDIR)/opt/45drives/houston/scheduler/tests'
-	-rsync -avh --delete --exclude '__pycache__/' --exclude '.pytest_cache/' tests/ $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST):$(DESTDIR)/opt/45drives/houston/scheduler/tests/
+	-rsync -avh $(REMOTE_RSYNC_FLAGS) --delete --exclude '__pycache__/' --exclude '.pytest_cache/' tests/ $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST):$(DESTDIR)/opt/45drives/houston/scheduler/tests/
+	rsync -avh $(REMOTE_RSYNC_FLAGS) --delete --include='*.py' --exclude='*' scheduler/src/scripts/ $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST):$(DESTDIR)/opt/45drives/houston/scheduler/tests/frontend-scripts/
 	-ssh $(REMOTE_TEST_USER)@$(REMOTE_TEST_HOST) 'chmod +x $(DESTDIR)/opt/45drives/houston/scheduler/tests/*.sh || true'
 
 package-generic: default

@@ -91,6 +91,33 @@ def normalize_dest_path_for_file_copy(dest_path):
             pass
     return dest_path
 
+_DISALLOWED_RSYNC_LONG_FLAGS = {
+    '--rsh',
+    '--rsync-path',
+    '--daemon',
+    '--config',
+    '--log-file',
+    '--write-batch',
+    '--only-write-batch',
+}
+
+
+def validate_custom_rsync_args(custom_parts):
+    """Reject custom rsync flags that execute arbitrary commands or hijack files/configs as root."""
+    for token in custom_parts:
+        if any(c in token for c in ("\r", "\n", "\x00")):
+            raise ValueError("Invalid control character in custom rsync arguments.")
+        if token.startswith("--"):
+            flag = token.split("=", 1)[0].strip().lower()
+            if flag in _DISALLOWED_RSYNC_LONG_FLAGS:
+                raise ValueError(f"Disallowed custom rsync flag: {flag}")
+        elif token.startswith("-") and len(token) > 1:
+            # Catch -e or clustered short flags containing 'e' (e.g. -avze)
+            if "e" in token[1:]:
+                raise ValueError(f"Disallowed custom rsync flag: {token}")
+    return custom_parts
+
+
 def build_rsync_command(options):
     # Base rsync options: human-readable with progress
     command = ['rsync', '-h', '--protect-args', '--progress', '--info=progress2', '--stats']
@@ -109,6 +136,8 @@ def build_rsync_command(options):
         for arg in custom:
             if arg:
                 custom_parts.append(str(arg))
+
+    validate_custom_rsync_args(custom_parts)
 
     # ---- Detect if the user already controls verbosity ----
     def is_verbosity_flag(arg: str) -> bool:
@@ -161,7 +190,10 @@ def build_rsync_command(options):
 
     if options['targetHost']:
         if options['targetPort'] and int(options['targetPort']) != 22:
-            remote_command = f"ssh -p {options['targetPort']}"
+            target_port = int(options['targetPort'])
+            if not (1 <= target_port <= 65535):
+                raise ValueError(f"Invalid target SSH port: {target_port}")
+            remote_command = f"ssh -p {target_port}"
             command.extend(['-e', remote_command])
         else:
             command.extend(['-e', 'ssh'])
@@ -217,8 +249,9 @@ def execute_command(command, src, dest, isParallel=False, parallelThreads=0, log
         except Exception:
             pass
         try:
-            # line-buffered for immediate writes
-            log_fh = open(log_file_path, 'a', buffering=1)
+            # O_NOFOLLOW + 0o600: refuse symlink traversal as root when appending user log file.
+            log_fd = os.open(log_file_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+            log_fh = os.fdopen(log_fd, 'a', buffering=1)
         except Exception as e:
             print(f"WARNING: Failed to open log file {log_file_path}: {e}")
             log_fh = None
@@ -238,10 +271,11 @@ def execute_command(command, src, dest, isParallel=False, parallelThreads=0, log
         print(f'Transferring using {parallelThreads} parallel threads from {src} to {dest}')
 
         src_root = src.rstrip('/')
+        threads = int(parallelThreads)
         rsync_command = shlex_join(command)
         parallel_command = (
             f'find {shlex.quote(src_root)} -mindepth 1 -maxdepth 1 -print0 | '
-            f'xargs -0 -I {{}} -P {parallelThreads} -n 1 {rsync_command} "{{}}" {shlex.quote(dest)}'
+            f'xargs -0 -I {{}} -P {threads} -n 1 {rsync_command} -- "{{}}" {shlex.quote(dest)}'
         )
 
         print(f'Executing command: {parallel_command}')
@@ -255,7 +289,7 @@ def execute_command(command, src, dest, isParallel=False, parallelThreads=0, log
             bufsize=1,
         )
     else:
-        command.extend([src, dest])
+        command.extend(['--', src, dest])
 
         
         print("Executing rsync command:")

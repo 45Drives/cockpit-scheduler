@@ -568,7 +568,31 @@ export class Scheduler implements SchedulerType {
 
     private async isAdminUser(): Promise<boolean> {
         const u = await (window as any).cockpit.user();
-        return u?.id === 0 || (u?.groups || []).some((g: string) => g === 'wheel' || g === 'sudo' || g === 'admin' || g === 'adm');
+        return u?.id === 0 || (u?.groups || []).some((g: string) => g === 'wheel' || g === 'sudo' || g === 'admin');
+    }
+
+    private assertSafeTaskName(name: string): string {
+        const trimmed = String(name ?? '').trim();
+        if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(trimmed) || trimmed.includes('..')) {
+            throw new Error(`Invalid task name: ${JSON.stringify(name)}`);
+        }
+        return trimmed;
+    }
+
+    private serializeEnvObject(envObj: Record<string, any>): string {
+        const lines: string[] = [];
+        for (const [key, rawValue] of Object.entries(envObj)) {
+            if (rawValue === '' || rawValue === 0 || rawValue === undefined || rawValue === null) continue;
+            if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
+                throw new Error(`Invalid environment variable name: ${key}`);
+            }
+            const value = String(rawValue);
+            if (/[\r\n\0]/.test(value)) {
+                throw new Error(`Invalid control character in environment variable "${key}"`);
+            }
+            lines.push(`${key}=${value}`);
+        }
+        return lines.join('\n');
     }
 
 
@@ -1085,22 +1109,23 @@ export class Scheduler implements SchedulerType {
                     continue;
                 }
 
-                let finalName = t.name;
+                let finalName = this.assertSafeTaskName(t.name);
 
-                if (existingNames.has(t.name)) {
+                if (existingNames.has(finalName)) {
                     // Name collision — check if config is identical
-                    const existingTask = this.taskInstances.find(ti => ti.name === t.name);
+                    const existingTask = this.taskInstances.find(ti => ti.name === finalName);
                     if (existingTask && this.importedConfigMatchesExisting(existingTask, t)) {
-                        result.skipped.push(t.name);
+                        result.skipped.push(finalName);
                         continue;
                     }
                     // Config differs — rename
-                    finalName = this.generateUniqueName(t.name, existingNames);
+                    finalName = this.assertSafeTaskName(this.generateUniqueName(finalName, existingNames));
                     result.renamed.push(`${t.name} → ${finalName}`);
                 }
 
                 const templateKey = this.normalizeTemplateKey(t.template);
                 const tpl = this.resolveTemplate(templateKey);
+                this.serializeEnvObject(t.parameters || {});
                 const paramNode = this.safeBuildParamNode(tpl.parameterSchema, t.parameters || {});
 
                 const intervals = (t.schedule?.intervals || []).map((i: any) => new TaskScheduleInterval(i));
@@ -1131,12 +1156,14 @@ export class Scheduler implements SchedulerType {
 
     async registerTaskInstance(taskInstance: TaskInstance) {
         await this.ensureBackend();
+        const safeName = this.assertSafeTaskName(taskInstance.name);
+        taskInstance.name = safeName;
         // generate env file with key/value pairs (Task Parameters)
         const envKeyValues = taskInstance.parameters.asEnvKeyValues();
         const templateName = this.normalizeTemplateKey(taskInstance.template.name);
         let scriptPath = '';
         const envObject = this.parseEnvKeyValues(envKeyValues, templateName);
-        envObject['taskName'] = taskInstance.name;
+        envObject['taskName'] = safeName;
 
         if (templateName === 'CustomTask') {
             const children = taskInstance.parameters?.children;
@@ -1217,6 +1244,7 @@ export class Scheduler implements SchedulerType {
                 // Override env to use the script file
                 envObject['customTaskConfig_filePath'] = scriptFilePath;
                 envObject['customTaskConfig_filePath_flag'] = 'true';
+                envObject['customTaskConfig_command'] = '';
                 envObject['customTaskConfig_command_flag'] = 'false';
                 scriptPath = scriptFilePath;
             } else {
@@ -1248,15 +1276,8 @@ export class Scheduler implements SchedulerType {
             envObject['cloudSyncConfig_rclone_config_path'] = '/root/.config/rclone/rclone.conf';
         }
 
-        // Remove empty values from envObject
-        const filteredEnvObject = Object.fromEntries(
-            Object.entries(envObject).filter(([_, value]) => value !== '' && value !== 0)
-        );
-
-        // Convert back to envKeyValuesString
-        const envKeyValuesString = Object.entries(filteredEnvObject)
-            .map(([key, value]) => `${key}=${value}`)
-            .join('\n');
+        // Convert back to envKeyValuesString (rejecting invalid keys and control characters)
+        const envKeyValuesString = this.serializeEnvObject(envObject);
 
         const templateTimerPath = `/opt/45drives/houston/scheduler/templates/Schedule.timer`;
         const houstonSchedulerPrefix = 'houston_scheduler_';
@@ -1331,12 +1352,14 @@ export class Scheduler implements SchedulerType {
 
     async updateTaskInstance(taskInstance, opts?:{oldName?: string, oldTemplateName?: string}) {
         await this.ensureBackend();
+        const safeName = this.assertSafeTaskName(taskInstance.name);
+        taskInstance.name = safeName;
         //populate data from env file and then delete + recreate task files
         const envKeyValues = taskInstance.parameters.asEnvKeyValues();
         const templateName = this.normalizeTemplateKey(taskInstance.template.name);
 
         const envObject = this.parseEnvKeyValues(envKeyValues, templateName);
-        envObject['taskName'] = taskInstance.name;
+        envObject['taskName'] = safeName;
 
         let scriptPath: string;
         if (templateName === 'CustomTask') {
@@ -1405,6 +1428,7 @@ export class Scheduler implements SchedulerType {
 
                 envObject['customTaskConfig_filePath'] = scriptFilePath;
                 envObject['customTaskConfig_filePath_flag'] = 'true';
+                envObject['customTaskConfig_command'] = '';
                 envObject['customTaskConfig_command_flag'] = 'false';
                 scriptPath = scriptFilePath;
             } else {
@@ -1439,20 +1463,13 @@ export class Scheduler implements SchedulerType {
             envObject['cloudSyncConfig_rclone_config_path'] = '/root/.config/rclone/rclone.conf';
         }
 
-        // Remove empty values
-        const filteredEnvObject = Object.fromEntries(
-            Object.entries(envObject).filter(([_, value]) => value !== '' && value !== 0)
-        );
-
-        const envKeyValuesString = Object.entries(filteredEnvObject)
-            .map(([key, value]) => `${key}=${value}`)
-            .join('\n');
+        const envKeyValuesString = this.serializeEnvObject(envObject);
 
         const houstonSchedulerPrefix = 'houston_scheduler_';
         const oldTemplateName = opts?.oldTemplateName
             ? this.normalizeTemplateKey(opts.oldTemplateName)
             : templateName;
-        const oldName = opts?.oldName ?? taskInstance.name;
+        const oldName = this.assertSafeTaskName(opts?.oldName ?? taskInstance.name);
 
         // A rename or template change moves every unit/env/json/notes file to a new base
         // name, so the old set has to be torn down and the task recreated from scratch.
@@ -1545,6 +1562,7 @@ export class Scheduler implements SchedulerType {
 
         if (this.isDaemon()) {
             await daemon.deleteTask(templateName, taskInstance.name);
+            await new TaskExecutionLog([]).removeDebugLogForTask(taskInstance);
             return;
         }
 
@@ -1554,6 +1572,7 @@ export class Scheduler implements SchedulerType {
             await this.disableSchedule(taskInstance);
         }
         await removeTask(fullTaskName);
+        await new TaskExecutionLog([]).removeDebugLogForTask(taskInstance);
 
         // Clean up user script file for CustomTask if it exists
         if (templateName === 'CustomTask') {

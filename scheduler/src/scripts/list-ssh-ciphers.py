@@ -30,15 +30,30 @@ def local_ciphers():
     return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
 
 
+_SAFE_USER_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_SAFE_HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,252}$")
+
+
 def remote_ciphers(user, host, port):
+    user_str = str(user or "root").strip()
+    host_str = str(host or "").strip()
+    port_str = str(port or 22).strip()
+    if not _SAFE_USER_RE.fullmatch(user_str) or user_str.startswith("-"):
+        return [], "Invalid remote user."
+    if not _SAFE_HOST_RE.fullmatch(host_str) or host_str.startswith("-"):
+        return [], "Invalid remote host."
+    if not port_str.isdigit() or not (1 <= int(port_str) <= 65535):
+        return [], "Invalid remote port."
+
     cmd = [
         "ssh",
         "-vv",
         "-o", "BatchMode=yes",
         "-o", "ConnectTimeout=10",
         "-o", "StrictHostKeyChecking=accept-new",
-        "-p", str(port or 22),
-        "{0}@{1}".format(user or "root", host),
+        "-p", port_str,
+        "--",
+        "{0}@{1}".format(user_str, host_str),
         "exit",
     ]
     try:

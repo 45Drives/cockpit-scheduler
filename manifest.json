@@ -27,7 +27,7 @@
             "mbuffer",
             "pv",
             "rclone (>= 1.59)",
-            "netcat"
+            "netcat-openbsd"
         ],
         "rocky_common": [
             "cockpit",
@@ -53,7 +53,7 @@
             "mbuffer",
             "pv",
             "rclone (>= 1.59)",
-            "netcat"
+            "netcat-openbsd"
         ]
     },
     "builds": [

@@ -1,18 +1,18 @@
 <template>
     <div>
-        <div class="flex flex-row justify-between items-center">
-            <div class="text-left">
+        <div class="flex flex-wrap justify-between items-center gap-3">
+            <div class="text-left min-w-0">
                 <p class="mt-4 text-medium text-default">
                     All tasks currently configured on the system are listed here.
                 </p>
             </div>
-            <div class="flex flex-row items-end gap-3">
+            <div class="flex flex-wrap items-end gap-3 min-w-0">
                 <div>
-                    <label class="block text-sm font-medium leading-6 text-default">Filter By Name</label>
-                    <input type="text" v-model="searchItem"
+                    <label for="task-name-filter" class="block text-sm font-medium leading-6 text-default">Filter By Name</label>
+                    <input id="task-name-filter" type="text" v-model="searchItem"
                         class="text-default bg-default block w-full min-w-[200px] input-textlike sm:text-sm" placeholder="Search..." />
                 </div>
-                <button @click="refreshBtn()" class="btn btn-secondary h-fit">
+                <button @click="refreshBtn()" class="btn btn-secondary h-fit" aria-label="Refresh tasks">
                     <ArrowPathIcon class="w-5 h-5 m-0.5" />
                 </button>
                 <button v-if="!deleteMode" @click="addTaskBtn()" class="btn btn-primary h-fit whitespace-nowrap">Add New Task</button>
@@ -25,7 +25,7 @@
                     </button>
                     <button @click="exitDeleteMode()" class="btn btn-secondary h-fit whitespace-nowrap" :disabled="batchDeleting">Cancel</button>
                 </template>
-                <button @click="settingsBtn()" class="btn btn-secondary h-fit" title="Scheduler Settings">
+                <button @click="settingsBtn()" class="btn btn-secondary h-fit" title="Scheduler Settings" aria-label="Scheduler Settings">
                     <Cog6ToothIcon class="w-5 h-5 m-0.5" />
                 </button>
             </div>
@@ -44,13 +44,13 @@
                     </div>
                     <div v-else class="relative">
                         <div class="overflow-x-auto">
-                            <table class="min-w-full divide-y divide-default">
+                            <table class="min-w-[48rem] w-full divide-y divide-default">
                                 <thead class="bg-well">
                                     <tr class="border border-default border-collapse grid w-full"
-                                        :style="{ 'grid-template-columns': deleteMode ? 'minmax(0,auto) minmax(0,3fr) minmax(0,1.25fr) minmax(0,2.5fr) minmax(0,1fr) minmax(0,1.5fr)' : 'minmax(0,3fr) minmax(0,1.25fr) minmax(0,2.5fr) minmax(0,1fr) minmax(0,1.5fr)' }">
+                                        :style="{ 'grid-template-columns': deleteMode ? 'minmax(0,auto) minmax(0,3fr) minmax(7rem,1.25fr) minmax(0,2.5fr) minmax(7rem,1fr) minmax(8rem,1.5fr)' : 'minmax(0,3fr) minmax(7rem,1.25fr) minmax(0,2.5fr) minmax(7rem,1fr) minmax(8rem,1.5fr)' }">
                                         <th v-if="deleteMode" scope="col"
                                             class="px-3 py-3.5 text-center text-sm font-semibold text-default border border-default border-collapse">
-                                            <input type="checkbox" :checked="allSelected" @change="toggleSelectAll"
+                                            <input type="checkbox" :checked="allSelected" @change="toggleSelectAll" aria-label="Select all tasks for deletion"
                                                 class="h-4 w-4 rounded border-gray-300 text-red-600 focus:ring-red-500 cursor-pointer" />
                                         </th>
                                         <th scope="col"

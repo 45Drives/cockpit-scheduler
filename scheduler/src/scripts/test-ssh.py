@@ -1,15 +1,25 @@
+import re
 import subprocess
 import argparse
 
+_SAFE_SSH_TARGET_RE = re.compile(r"^(?:[A-Za-z0-9._-]+@)?[A-Za-z0-9][A-Za-z0-9._:-]{0,252}$")
+
+
 def test_passwordless_ssh(target):
     try:
+        target = str(target or "").strip()
+        if not _SAFE_SSH_TARGET_RE.fullmatch(target) or target.startswith("-"):
+            print(f"Invalid SSH target: {target!r}")
+            return False
+
         # Attempt to run a command on the remote host without providing a password
         # Add connection timeout and strict host key checking options
         test_cmd = [
             'ssh',
             '-o', 'ConnectTimeout=10',
-            '-o', 'StrictHostKeyChecking=no',
+            '-o', 'StrictHostKeyChecking=accept-new',
             '-o', 'BatchMode=yes',
+            '--',
             target,
             'echo Success'
         ]

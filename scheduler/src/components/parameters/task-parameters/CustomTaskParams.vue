@@ -45,7 +45,7 @@
                 <div class="flex items-center gap-1">
                     <ExclamationCircleIcon v-if="entry.errorTag" class="w-5 h-5 text-danger" />
                     <button v-if="scriptEntries.length > 1" @click.stop="removeEntry(idx)" type="button"
-                        class="text-danger hover:text-red-700 dark:hover:text-red-400 p-0.5" title="Remove this script">
+                        class="text-danger hover:text-red-700 dark:hover:text-red-400 p-0.5" title="Remove this script" :aria-label="`Remove script ${idx + 1}`">
                         <XMarkIcon class="w-5 h-5" />
                     </button>
                 </div>
@@ -54,7 +54,7 @@
             <!-- Script file path (optional) -->
             <div class="flex items-center gap-2">
                 <div class="grow">
-                    <PathAutoComplete v-model="entry.filePath" :error="entry.pathErrorTag"
+                    <PathAutoComplete v-model="entry.filePath" :error="entry.pathErrorTag" :aria-label="`Script ${idx + 1} file path`"
                         placeholder="(optional) Path to existing script file" />
                 </div>
                 <button v-if="entry.filePath && !entry.loadingScript" @click.stop="loadScriptForEntry(idx)" type="button"
@@ -65,7 +65,7 @@
             <p v-if="entry.loadError" class="text-xs text-danger mt-0.5">{{ entry.loadError }}</p>
 
             <!-- Command / Script editor -->
-            <textarea v-model="entry.content" rows="5" :class="[
+            <textarea v-model="entry.content" :aria-label="`Script ${idx + 1} command or script`" rows="5" :class="[
                 'mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default font-mono',
                 entry.errorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
             ]" placeholder="Enter command or script&#10;#!/bin/bash&#10;echo 'Hello'"></textarea>
@@ -137,7 +137,7 @@ const errorList = inject<Ref<string[]>>('errors')!;
 const scriptEntries = reactive<ScriptEntry[]>([createEmptyEntry()]);
 const executionMode = ref<'sequential' | 'parallel'>('sequential');
 
-const initialParameters = ref({});
+const initialParameters = ref('');
 
 const USER_SCRIPTS_DIR = '/opt/45drives/houston/scheduler/user_scripts/';
 
@@ -377,7 +377,7 @@ function serializeForComparison() {
 }
 
 function hasChanges() {
-    return serializeForComparison() !== JSON.stringify(initialParameters.value);
+    return !loading.value && serializeForComparison() !== initialParameters.value;
 }
 
 defineExpose({

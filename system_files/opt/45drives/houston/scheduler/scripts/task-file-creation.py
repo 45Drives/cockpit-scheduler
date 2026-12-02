@@ -1,4 +1,5 @@
 import re
+import shlex
 import subprocess
 import argparse
 import configparser
@@ -14,6 +15,44 @@ RETRY_DEFAULTS = {
     "restart_sec": 5,
     "start_limit_burst": 3,
 }
+
+_SAFE_TASK_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,199}$")
+_SAFE_UNIT_NAME_RE = re.compile(r"^houston_scheduler_[A-Za-z0-9][A-Za-z0-9_.-]{0,199}$")
+_SAFE_CALENDAR_TOKEN_RE = re.compile(r"^(\*|[0-9][0-9,./*-]*|\*/[0-9]+)$")
+_VALID_DOW = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
+
+
+def _reject_control_chars(value: str, label: str) -> str:
+    s = str(value)
+    if any(ch in s for ch in ("\r", "\n", "\x00")):
+        raise ValueError(f"Invalid control character in {label}")
+    return s
+
+
+def _validate_task_instance_name(name: str) -> str:
+    _reject_control_chars(name, "task_instance_name")
+    if not _SAFE_TASK_NAME_RE.fullmatch(name) or ".." in name:
+        raise ValueError(f"Invalid task instance name: {name!r}")
+    return name
+
+
+def _validate_full_unit_name(unit_name: str) -> str:
+    _reject_control_chars(unit_name, "full_unit_name")
+    if not _SAFE_UNIT_NAME_RE.fullmatch(unit_name) or ".." in unit_name:
+        raise ValueError(f"Invalid unit name: {unit_name!r}")
+    return unit_name
+
+
+def _validate_calendar_token(value: str, label: str) -> str:
+    s = _reject_control_chars(str(value).strip(), label)
+    if not _SAFE_CALENDAR_TOKEN_RE.fullmatch(s):
+        raise ValueError(f"Invalid OnCalendar token for {label}: {s!r}")
+    return s
+
+
+def _escape_sh_single_quoted(cmd: str) -> str:
+    _reject_control_chars(cmd, "ExecStart command")
+    return cmd.replace("'", "'\"'\"'")
 
 
 def desired_restart_policy(retry_settings):
@@ -70,7 +109,8 @@ def parse_env_file(parameter_env_file_path):
     return parameters
 
 def generate_exec_start(templateName, parameters, scriptPath):
-    base_python_command = f"python3 -u {scriptPath}"
+    _reject_control_chars(scriptPath, "scriptPath")
+    base_python_command = f"python3 -u {shlex.quote(scriptPath)}"
     custom_task_wrapper = "python3 -u /opt/45drives/houston/scheduler/scripts/run-custom-task.py"
     
     if(templateName=="CustomTask"):
@@ -81,14 +121,18 @@ def generate_exec_start(templateName, parameters, scriptPath):
 
         file_path = parameters.get('customTaskConfig_filePath', '')
         if not file_path:
-            command = parameters.get('customTaskConfig_command', 'No command provided')
+            command = _reject_control_chars(
+                parameters.get('customTaskConfig_command', 'No command provided'),
+                'customTaskConfig_command',
+            )
             return f"{custom_task_wrapper} {command}"
+        _reject_control_chars(file_path, 'customTaskConfig_filePath')
         if file_path.endswith('.py'):
-            return f"{custom_task_wrapper} python3 -u {file_path}"
+            return f"{custom_task_wrapper} python3 -u {shlex.quote(file_path)}"
         elif file_path.endswith('.sh'):
-            return f"{custom_task_wrapper} bash {file_path}"
+            return f"{custom_task_wrapper} bash {shlex.quote(file_path)}"
         elif file_path.endswith('.bash'):
-            return f"{custom_task_wrapper} bash {file_path}"
+            return f"{custom_task_wrapper} bash {shlex.quote(file_path)}"
         else:
             raise ValueError("Unsupported file type: Only .py and .sh files are allowed.")
         
@@ -116,16 +160,19 @@ def interval_to_on_calendar(interval):
             if isinstance(v, int):
                 normalized.append(DOW_NAMES[max(0, min(6, v))])
             else:
-                normalized.append(str(v)[:3].title())
+                day = _reject_control_chars(str(v), 'dayOfWeek').strip()[:3].title()
+                if day not in _VALID_DOW:
+                    raise ValueError(f"Invalid dayOfWeek value: {v!r}")
+                normalized.append(day)
         parts.append(','.join(normalized))
     
-    year_part = interval.get('year', {}).get('value', '*')
-    month_part = interval.get('month', {}).get('value', '*')
-    day_part = interval.get('day', {}).get('value', '*')
+    year_part = _validate_calendar_token(interval.get('year', {}).get('value', '*'), 'year')
+    month_part = _validate_calendar_token(interval.get('month', {}).get('value', '*'), 'month')
+    day_part = _validate_calendar_token(interval.get('day', {}).get('value', '*'), 'day')
     
     # Modify the parts if they contain a slash and the base is not an asterisk
     if '/' in day_part:
-        base, step = day_part.split('/')
+        base, step = day_part.split('/', 1)
         if base == '*':
             base = '1'  # Default to starting from the 1st day if base is '*'
         day_part = f'{base}/{step}'
@@ -133,19 +180,19 @@ def interval_to_on_calendar(interval):
     date_part = f'{year_part}-{month_part}-{day_part}'
     parts.append(date_part)
     
-    hour = interval.get('hour', {}).get('value', '*')
-    minute = interval.get('minute', {}).get('value', '*')
-    second = interval.get('second', {}).get('value', '0')
+    hour = _validate_calendar_token(interval.get('hour', {}).get('value', '*'), 'hour')
+    minute = _validate_calendar_token(interval.get('minute', {}).get('value', '*'), 'minute')
+    second = _validate_calendar_token(interval.get('second', {}).get('value', '0'), 'second')
     
     # Modify the parts if they contain a slash
     if '/' in hour:
-        base, step = hour.split('/')
+        base, step = hour.split('/', 1)
         if base == '*':
             base = '0'  # Default to starting from 0 if base is '*'
         hour = f'{base}/{step}'
     
     if '/' in minute:
-        base, step = minute.split('/')
+        base, step = minute.split('/', 1)
         if base == '*':
             base = '0'  # Default to starting from 0 if base is '*'
         minute = f'{base}/{step}'
@@ -153,7 +200,7 @@ def interval_to_on_calendar(interval):
     time_part = f'{hour}:{minute}:{second}'
     parts.append(time_part)
     
-    on_calendar_value = ' '.join(parts)
+    on_calendar_value = _reject_control_chars(' '.join(parts), 'OnCalendar')
     
     return 'OnCalendar=' + on_calendar_value
 
@@ -201,9 +248,12 @@ ZFS_TASK_TEMPLATES = {'AutomatedSnapshotTask', 'ZfsReplicationTask', 'ScrubTask'
 
 def create_task(template_name, script_path, param_env_path):
     logging.debug(f'Creating task with service template: {template_name} and env file: {param_env_path}')
+    _reject_control_chars(param_env_path, "param_env_path")
     param_env_filename = os.path.basename(param_env_path)
+    if not param_env_filename.startswith('houston_scheduler_') or not param_env_filename.endswith('.env'):
+        raise ValueError(f"Invalid env filename: {param_env_filename!r}")
     parts = param_env_filename.split('_')
-    task_instance_name = '_'.join(parts[2:]).split('.env')[0]
+    task_instance_name = _validate_task_instance_name('_'.join(parts[2:])[:-4])
     service_file_name = f'houston_scheduler_{task_instance_name}.service'
     output_path_service = f'/etc/systemd/system/{service_file_name}'
     
@@ -243,13 +293,14 @@ def create_task(template_name, script_path, param_env_path):
         if inserted == 0:
             service_template_content = service_template_content.rstrip("\n") + f"\nRestart={restart_policy}\n"
 
+    escaped_exec = _escape_sh_single_quoted(exec_start_command)
     locked_exec = (
         "/bin/sh -c '"
         # Flock to prevent overlapping runs
         "exec 9>/run/%n.lock && flock -n 9 || "
         "{ echo \"Already running, skipping.\" >&2; "
         "systemd-notify --status=\"Skipped: previous run still active\" 2>/dev/null; "
-        "exit 0; }; exec " + exec_start_command + "'"
+        "exit 0; }; exec " + escaped_exec + "'"
     )
     service_template_content = service_template_content.replace("{ExecStart}", locked_exec)
     
@@ -258,6 +309,7 @@ def create_task(template_name, script_path, param_env_path):
 
 def create_schedule(schedule_json_path, timer_template_path, full_unit_name):
     logging.debug(f'Creating schedule with timer template: {timer_template_path} and schedule file: {schedule_json_path}')
+    full_unit_name = _validate_full_unit_name(full_unit_name)
     output_path_timer = f"/etc/systemd/system/{full_unit_name}.timer"
     schedule_data = read_schedule_json(schedule_json_path)
     

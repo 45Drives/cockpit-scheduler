@@ -4,6 +4,7 @@ import sys
 import os
 import pwd
 import configparser
+import tempfile
 from typing import Optional, Tuple
 
 
@@ -39,6 +40,10 @@ def _ensure_parent(conf_path: str, uid: Optional[int], gid: Optional[int]) -> No
     d = os.path.dirname(conf_path)
     os.makedirs(d, mode=0o700, exist_ok=True)
     try:
+        os.chmod(d, 0o700)
+    except PermissionError:
+        pass
+    try:
         if uid is not None and os.geteuid() == 0:
             # gid may be None; os.chown requires int, so default to uid if gid is None
             os.chown(d, uid, gid if gid is not None else uid)
@@ -54,21 +59,28 @@ def _write_config_atomic(
     gid: Optional[int],
 ) -> None:
     """
-    Write config to a temp file then atomically replace the target.
+    Write config to a mode-0600 temp file then atomically replace the target.
     Optionally chown the file when running as root.
     """
     _ensure_parent(conf_path, uid, gid)
-    tmp = conf_path + ".tmp"
-    with open(tmp, "w") as f:
-        cfg.write(f)
-    os.chmod(tmp, 0o600)
+    d = os.path.dirname(conf_path) or "."
+    fd, tmp = tempfile.mkstemp(prefix=".rclone.conf.", suffix=".tmp", dir=d)
     try:
-        if uid is not None and os.geteuid() == 0:
-            os.chown(tmp, uid, gid if gid is not None else uid)
-    except PermissionError:
-        # best-effort; ignore if we can't chown
-        pass
-    os.replace(tmp, conf_path)
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w") as f:
+            cfg.write(f)
+        try:
+            if uid is not None and os.geteuid() == 0:
+                os.chown(tmp, uid, gid if gid is not None else uid)
+        except PermissionError:
+            pass
+        os.replace(tmp, conf_path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 

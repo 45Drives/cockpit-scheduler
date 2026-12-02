@@ -1,9 +1,9 @@
 <template>
     <Modal @close="closeModal" :isOpen="showLogView" :margin-top="'mt-10'" :width="'w-3/5'" :min-width="'min-w-3/5'"
-        :height="'h-min'" :min-height="'min-h-min'" :close-on-background-click="true">
+        :height="'h-min'" :min-height="'min-h-min'" :close-on-background-click="!showCleanConfirmation">
         <template v-slot:title>
             <div class="text-lg font-semibold text-default mb-4">
-                <h3>Latest Task Exection Result for <span class="italic">{{ props.task.name }}</span></h3>
+                Latest Task Execution Result for <span class="italic">{{ props.task.name }}</span>
             </div>
         </template>
         <template v-slot:content>
@@ -97,7 +97,7 @@
                                 <label class="text-sm font-medium text-default whitespace-nowrap">Show All</label>
                                 <Switch v-model="viewMoreLogs"
                                     :class="[viewMoreLogs ? 'bg-secondary' : 'bg-default', 'mt-0.5 relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-slate-600 focus:ring-offset-2']">
-                                    <span class="sr-only">Use setting</span>
+                                    <span class="sr-only">Show All</span>
                                     <span
                                         :class="[viewMoreLogs ? 'translate-x-5' : 'translate-x-0', 'pointer-events-none relative inline-block h-5 w-5 transform rounded-full bg-default shadow ring-0 transition duration-200 ease-in-out']">
                                         <span

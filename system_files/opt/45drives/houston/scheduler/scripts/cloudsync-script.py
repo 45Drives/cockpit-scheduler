@@ -3,6 +3,7 @@ import sys
 import os
 import json
 import configparser
+import tempfile
 from datetime import datetime, timedelta, timezone
 import requests
 import shlex
@@ -108,6 +109,7 @@ DEFAULT_PROGRESS_LOG_HEARTBEAT_SECONDS = int_from_env("CLOUDSYNC_PROGRESS_LOG_HE
 PROCESS_ACTIVITY_CPU_TICKS = 20
 DEFAULT_RCLONE_CONF = '/root/.config/rclone/rclone.conf'
 SERVER_URL = 'https://cloud-sync.45d.io'
+CLIENT_CREDS_PATH = '/etc/45drives/houston/scheduler/cloud-sync-client-creds.json'
 
 OAUTH_TYPES = {
     "drive": "drive",
@@ -177,8 +179,8 @@ def get_remote_details(config, remote_name):
         return remote_type.lower(), parsed_token
 
     except json.JSONDecodeError as e:
-        print(f"ERROR: Invalid JSON token for remote '{remote_name}': {token}")
-        raise ValueError(f"Invalid JSON token for remote '{remote_name}': {token}") from e
+        print(f"ERROR: Invalid JSON token for remote '{remote_name}': {e.msg}")
+        raise ValueError(f"Invalid JSON token for remote '{remote_name}': {e.msg}") from e
     
 ISO_WITH_OFFSET_RE = re.compile(
     r'^(?P<date>\d{4}-\d{2}-\d{2})T'
@@ -244,6 +246,82 @@ def is_token_expired(token_data):
     print(f"Token expiry: {expiry_datetime.isoformat()} | now: {now.isoformat()}")
     return now >= expiry_datetime
 
+def write_rclone_config(config):
+    """
+    Atomically replace rclone.conf with mode 0600, keeping the original owner so
+    a root-run task does not take over a user's config.
+    """
+    conf_dir = os.path.dirname(RCLONE_CONF_PATH) or "."
+    os.makedirs(conf_dir, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(conf_dir, 0o700)
+    except PermissionError:
+        pass
+    try:
+        original = os.stat(RCLONE_CONF_PATH)
+    except FileNotFoundError:
+        original = None
+    fd, tmp_conf = tempfile.mkstemp(prefix=".rclone.conf.", suffix=".tmp", dir=conf_dir)
+    try:
+        os.fchmod(fd, 0o600)
+        if original is not None:
+            try:
+                os.fchown(fd, original.st_uid, original.st_gid)
+            except PermissionError:
+                pass
+        with os.fdopen(fd, "w") as conf_file:
+            config.write(conf_file)
+        os.replace(tmp_conf, RCLONE_CONF_PATH)
+    except Exception:
+        try:
+            os.unlink(tmp_conf)
+        except OSError:
+            pass
+        raise
+
+
+def load_builtin_client(remote_type):
+    try:
+        with open(CLIENT_CREDS_PATH, "r", encoding="utf-8") as creds_file:
+            creds = json.load(creds_file)
+    except (OSError, ValueError):
+        return {}
+    entry = creds.get(remote_type) if isinstance(creds, dict) else None
+    return entry if isinstance(entry, dict) else {}
+
+
+def migrate_to_native_refresh(config, remote_name, remote_type):
+    """
+    Point a remote that uses the packaged 45Drives client at the auth server's
+    token endpoint and drop the stored built-in secret. Returns True when rclone
+    can refresh the remote natively.
+    """
+    entry = load_builtin_client(remote_type)
+    token_url = str(entry.get("token_url") or "").strip()
+    client_id = str(entry.get("client_id") or "").strip()
+    current_id = config.get(remote_name, "client_id", fallback="").strip()
+    if not token_url.startswith("https://") or not client_id or current_id != client_id:
+        return False
+    current_url = config.get(remote_name, "token_url", fallback=None)
+    current_secret = config.get(remote_name, "client_secret", fallback=None)
+    if current_url == token_url and current_secret is None:
+        return True
+    config.set(remote_name, "token_url", token_url)
+    config.remove_option(remote_name, "client_secret")
+    try:
+        write_rclone_config(config)
+    except Exception:
+        if current_url is None:
+            config.remove_option(remote_name, "token_url")
+        else:
+            config.set(remote_name, "token_url", current_url)
+        if current_secret is not None:
+            config.set(remote_name, "client_secret", current_secret)
+        raise
+    print(f"Remote '{remote_name}' migrated to native token refresh via {token_url}")
+    return True
+
+
 def refresh_token_via_server(config, remote_name, remote_type, token_data):
     """
     Refresh the token for the given remote using the Express server.
@@ -268,9 +346,7 @@ def refresh_token_via_server(config, remote_name, remote_type, token_data):
             token_data["expiry"] = new_token_data["expiry"]
 
             config.set(remote_name, "token", json.dumps(token_data))
-            os.makedirs(os.path.dirname(RCLONE_CONF_PATH), exist_ok=True)
-            with open(RCLONE_CONF_PATH, "w") as conf_file:
-                config.write(conf_file)
+            write_rclone_config(config)
             print(f"Token refreshed and updated for remote '{remote_name}'")
         else:
             raise Exception(f"Failed to refresh token: {response.text}")
@@ -289,10 +365,59 @@ def validate_and_refresh_token(config, remote_name):
         print(f"Remote '{remote_name}' of type '{remote_type}' does not require OAuth token validation. Skipping.")
         return
 
-    # Validate and refresh the token if needed
+    try:
+        if migrate_to_native_refresh(config, remote_name, remote_type):
+            print(f"Remote '{remote_name}' refreshes natively through the 45Drives token endpoint.")
+            return
+    except Exception as e:
+        print(f"WARNING: could not migrate remote '{remote_name}' to native refresh: {e}")
+
+    # Custom clients refresh directly with the provider; never send their tokens to the built-in server.
+    if config.has_option(remote_name, "client_secret") or config.has_option(remote_name, "token_url"):
+        print(f"Remote '{remote_name}' uses its own OAuth client configuration; rclone refreshes it directly.")
+        return
+
+    # Legacy remotes without client credentials still pre-refresh through the server.
     if is_token_expired(token_data):
         print(f'Access token expired... Refreshing token...')
         refresh_token_via_server(config, remote_name, remote_type, token_data)
+
+_DISALLOWED_RCLONE_FLAGS = {
+    '--password-command',
+    '--config',
+    '--log-file',
+    '--rc',
+    '--rc-addr',
+    '--rc-htpasswd',
+    '--rc-no-auth',
+    '--rc-serve',
+    '--rc-user',
+    '--rc-pass',
+    '--dump',
+    '--dump-bodies',
+    '--dump-headers',
+    '--ask-password',
+    '--sftp-ssh',
+}
+
+
+def validate_custom_rclone_args(extra_parts):
+    """Reject custom rclone flags that execute commands, hijack config, expose tokens, or write arbitrary files."""
+    for token in extra_parts:
+        if any(c in token for c in ("\r", "\n", "\x00")):
+            raise ValueError("Invalid control character in custom rclone arguments.")
+        flag = token.split("=", 1)[0].strip().lower()
+        if not flag.startswith("-"):
+            continue
+        if (
+            flag in _DISALLOWED_RCLONE_FLAGS
+            or flag.startswith("--rc-")
+            or flag.endswith("-command")
+            or flag.endswith("_command")
+        ):
+            raise ValueError(f"Disallowed custom rclone flag: {flag}")
+    return extra_parts
+
 
 def build_rclone_command(options):
     """
@@ -309,6 +434,8 @@ def build_rclone_command(options):
             if not chunk:
                 continue
             extra_parts.extend(shlex.split(chunk))
+
+    validate_custom_rclone_args(extra_parts)
 
     # Does user already control log level?
     def is_log_flag(arg: str) -> bool:
@@ -503,7 +630,7 @@ def execute_command(
     send progress updates to systemd via sd_notify. If log_file_path is
     set, tee the output into that file as well.
     """
-    command.extend([src, dest])
+    command.extend(['--', src, dest])
     print(f"Executing command: {' '.join(command)}")
 
     # Let systemd know we’ve started the real work
@@ -538,8 +665,9 @@ def execute_command(
             # If dirname is empty or invalid, just ignore; open() will fail if needed
             pass
         try:
-            # line-buffered for immediate writes
-            log_fh = open(log_file_path, 'a', buffering=1)
+            # O_NOFOLLOW + 0o600: refuse symlink traversal as root when appending user log file.
+            log_fd = os.open(log_file_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+            log_fh = os.fdopen(log_fd, 'a', buffering=1)
         except Exception as e:
             print(f"WARNING: Failed to open log file {log_file_path}: {e}")
             log_fh = None

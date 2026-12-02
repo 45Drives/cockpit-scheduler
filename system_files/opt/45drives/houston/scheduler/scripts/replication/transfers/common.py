@@ -30,7 +30,7 @@ from ..process import (
     stream_with_progress_stall,
 )
 from ..ssh import estimate_send_size_remote, remote_has_command, ssh_base_args, ssh_popen_args, ssh_run_args
-from .netcat import _build_nc_connect_cmd, _wait_for_port_remote, build_nc_listen_cmd
+from .netcat import _build_nc_connect_cmd, _wait_for_port_remote, build_nc_listen_cmd, mbuffer_listen_target
 
 
 def shell_join(argv):
@@ -186,4 +186,5 @@ __all__ = [
     "_build_nc_connect_cmd",
     "_wait_for_port_remote",
     "build_nc_listen_cmd",
+    "mbuffer_listen_target",
 ]

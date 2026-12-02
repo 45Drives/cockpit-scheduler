@@ -103,7 +103,8 @@ class Snapshot:
 def send_dbus_notification(payload, debug_log="/tmp/snapshot_debug.log"):
     try:
         dbus_script = "/opt/45drives/houston/houston-notify"
-        with open(debug_log, "a") as log_fh:
+        fd = os.open(debug_log, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "a") as log_fh:
             subprocess.run([
                 "python3",
                 dbus_script,

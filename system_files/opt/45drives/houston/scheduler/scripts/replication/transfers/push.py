@@ -620,7 +620,16 @@ def send_snapshot_push(
                 recvHostUser,
             )
 
-        nc_listen = build_nc_listen_cmd(data_port, recvHostUser, recvHost, ssh_port, bind_address=NC_BIND_ADDRESS)
+        if not NC_BIND_ADDRESS:
+            safe_print("SECURITY NOTICE: Netcat transport is unencrypted; use only on a trusted/isolated network or VPN, or set ZFS_REP_NC_BIND_ADDRESS.")
+        nc_listen = build_nc_listen_cmd(
+            data_port,
+            recvHostUser,
+            recvHost,
+            ssh_port,
+            bind_address=NC_BIND_ADDRESS,
+            allow_ssh_peer=True,
+        )
         if remote_mbuffer_enabled:
             listen_cmd = f"{nc_listen} | {mbuffer_shell_stage(mBufferSize, mBufferUnit)} | {zfs_recv_shell(recvName, forceOverwrite)}"
         else:
@@ -792,8 +801,11 @@ def send_snapshot_push(
 
         notifier.notify(f"STATUS=Sending snapshot {sendName} via mbuffer to {recvHostUser}@{recvHost}:{recvName}…")
 
+        if not NC_BIND_ADDRESS:
+            safe_print("SECURITY NOTICE: mBuffer transport is unencrypted and unauthenticated; use only on a trusted/isolated network or VPN, or set ZFS_REP_NC_BIND_ADDRESS.")
+        mbuffer_listen_arg = mbuffer_listen_target(data_port, NC_BIND_ADDRESS)
         listen_cmd = (
-            f"{mbuffer_shell_stage(mBufferSize, mBufferUnit)} -I {shlex.quote(data_port)} "
+            f"{mbuffer_shell_stage(mBufferSize, mBufferUnit)} -I {shlex.quote(mbuffer_listen_arg)} "
             f"| {zfs_recv_shell(recvName, forceOverwrite)}"
         )
         ssh_cmd_listener = ssh_base_args(recvHostUser, recvHost, ssh_port)
