@@ -1,3 +1,3 @@
-## task scheduler 1.9.13-2
+## task scheduler 1.10.0-1
 
-* Fix build errors
+* Harden security, fix UI and packaging issues, and migrate built-in OAuth refresh to the proxy.
