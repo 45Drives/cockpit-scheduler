@@ -52,7 +52,19 @@ rm -f "$TEMPLATE"
 %config(noreplace) /etc/45drives/houston/scheduler/cloud-sync-client-creds.json
 /etc/systemd/system/houston-scheduler-monitor.service
 
+%pre
+# $1 >= 2 on upgrade. scheduler.conf is not %config, so the upgrade replaces it; %post merges this copy back
+if [ "$1" -ge 2 ] && [ -f /opt/45drives/houston/scheduler/scheduler.conf ]; then
+    cp -p /opt/45drives/houston/scheduler/scheduler.conf /opt/45drives/houston/scheduler/.scheduler.conf.pre-upgrade || :
+fi
+
 %post
+CONF_BACKUP="/opt/45drives/houston/scheduler/.scheduler.conf.pre-upgrade"
+MERGE_SCRIPT="/opt/45drives/houston/scheduler/scripts/merge-scheduler-conf.py"
+if [ -f "$CONF_BACKUP" ] && command -v python3 >/dev/null 2>&1 && [ -f "$MERGE_SCRIPT" ]; then
+    python3 "$MERGE_SCRIPT" "$CONF_BACKUP" || true
+fi
+
 # Migrate existing task service files to pick up new ExecStart logic
 MIGRATE_SCRIPT="/opt/45drives/houston/scheduler/scripts/migrate-task-services.py"
 if command -v python3 >/dev/null 2>&1 && [ -f "$MIGRATE_SCRIPT" ]; then
