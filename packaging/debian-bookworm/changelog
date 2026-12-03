@@ -1,3 +1,10 @@
+cockpit-scheduler (1.10.0-3bookworm) bookworm; urgency=medium
+
+  * Refresh task status after manual runs and preserve custom script paths when saving
+    tasks.
+
+ -- Jordan Keough <jkeough@45drives.com>  Thu, 03 Dec 2026 10:17:03 -0400
+
 cockpit-scheduler (1.10.0-2bookworm) bookworm; urgency=medium
 
   * Adds the missing requests dependency and preserves custom scheduler settings

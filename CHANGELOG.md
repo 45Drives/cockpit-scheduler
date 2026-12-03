@@ -1,3 +1,3 @@
-## task scheduler 1.10.0-2
+## task scheduler 1.10.0-3
 
-* Adds the missing requests dependency and preserves custom scheduler settings across package upgrades.
+* Refresh task status after manual runs and preserve custom script paths when saving tasks.
