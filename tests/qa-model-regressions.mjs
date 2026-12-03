@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { compileScript, parse } from '@vue/compiler-sfc';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const compiled = await build({
@@ -14,6 +15,11 @@ const compiled = await build({
       export {TaskExecutionLog} from './scheduler/src/models/TaskLog.ts';
       export {TaskInstance, TaskSchedule, CustomTaskTemplate} from './scheduler/src/models/Tasks.ts';
       export {ParameterNode} from './scheduler/src/models/Parameters.ts';
+      export {default as CustomTaskParams} from './scheduler/src/components/parameters/task-parameters/CustomTaskParams.vue';
+      export {default as SchedulerView} from './scheduler/src/views/SchedulerView.vue';
+      export {default as TaskInstanceTableRow} from './scheduler/src/components/table/TaskInstanceTableRow.vue';
+      export * as injectionKeys from './scheduler/src/keys/injection-keys.ts';
+      export {createRenderer, ref, nextTick} from 'vue';
     `,
     resolveDir: root,
   },
@@ -21,11 +27,20 @@ const compiled = await build({
   write: false,
   platform: 'node',
   format: 'esm',
+  loader: { '.css': 'empty' },
   plugins: [{
     name: 'isolated-backend',
     setup(plugin) {
       plugin.onResolve({ filter: /@45drives\/houston-common-lib$/ }, () => ({ path: 'lib', namespace: 'mock' }));
       plugin.onResolve({ filter: /\/commandGate$/ }, () => ({ path: 'commands', namespace: 'mock' }));
+      plugin.onResolve({ filter: /@45drives\/houston-common-ui$/ }, () => ({ path: 'ui', namespace: 'mock' }));
+      plugin.onLoad({ filter: /\.vue$/ }, async args => {
+        if (!['CustomTaskParams.vue', 'SchedulerView.vue', 'TaskInstanceTableRow.vue'].includes(path.basename(args.path))) {
+          return { contents: 'export default {};', loader: 'js' };
+        }
+        const { descriptor } = parse(await readFile(args.path, 'utf8'), { filename: args.path });
+        return { contents: compileScript(descriptor, { id: args.path }).content, loader: 'ts' };
+      });
       plugin.onResolve({ filter: /\.py\?raw$/ }, args => ({
         path: path.resolve(args.resolveDir, args.path.slice(0, -4)), namespace: 'raw',
       }));
@@ -41,6 +56,11 @@ const compiled = await build({
             constructor(_server, path) { this.path = path; }
             async write(body) { globalThis.qaState.writes.push([this.path, body]); }
           }
+        ` : args.path === 'ui' ? `
+          export class Notification {
+            constructor(title, message, level) { Object.assign(this, {title, message, level}); }
+          }
+          export const pushNotification = item => globalThis.qaState.notifications.push(item);
         ` : `
           export const withCommandSlot = async fn => fn();
           export const execCommand = async argv => {
@@ -54,13 +74,148 @@ const compiled = await build({
     },
   }],
 });
-const { Scheduler, TaskExecutionLog, TaskInstance, TaskSchedule, CustomTaskTemplate, ParameterNode } =
+const { Scheduler, TaskExecutionLog, TaskInstance, TaskSchedule, CustomTaskTemplate, ParameterNode,
+  CustomTaskParams, SchedulerView, TaskInstanceTableRow, injectionKeys, createRenderer, ref, nextTick } =
   await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`);
 
 beforeEach(() => {
-  globalThis.qaState = { commands: [], writes: [], failCleanup: false };
-  globalThis.cockpit = { dbus: () => ({ call: async () => {} }) };
+  globalThis.qaState = { commands: [], writes: [], notifications: [], failCleanup: false };
+  globalThis.cockpit = {
+    hidden: true,
+    addEventListener() {},
+    removeEventListener() {},
+    dbus: () => ({ call: async () => {}, subscribe() {}, close() {} }),
+  };
+  globalThis.window = {
+    cockpit: globalThis.cockpit,
+    setTimeout: fn => setTimeout(fn, 60_000).unref(),
+    setInterval: fn => setInterval(fn, 60_000).unref(),
+  };
 });
+
+const renderer = createRenderer({
+  createComment: text => ({ text }),
+  insert() {},
+  remove() {},
+  parentNode: () => null,
+  nextSibling: () => null,
+});
+
+function mountSetup(component, props, provides = []) {
+  const app = renderer.createApp({ ...component, render: () => null }, props);
+  for (const [key, value] of provides) app.provide(key, value);
+  const vm = app.mount({});
+  return { app, vm, state: vm.$.setupState };
+}
+
+function customForm(t) {
+  const parameters = ref();
+  const errors = ref([]);
+  const mounted = mountSetup(CustomTaskParams, {
+    parameterSchema: new CustomTaskTemplate().parameterSchema,
+  }, [['parameters', parameters], ['errors', errors]]);
+  t.after(() => mounted.app.unmount());
+  return { ...mounted, parameters, errors };
+}
+
+test('a custom script path saves without loading file contents', t => {
+  const form = customForm(t);
+  form.state.scriptEntries[0].filePath = '/tmp/test script.sh';
+  form.state.validateParams();
+  assert.deepEqual(form.errors.value, []);
+  const values = Object.fromEntries(form.parameters.value.children.map(p => [p.key, p.value]));
+  assert.equal(values.filePath_flag, true);
+  assert.equal(values.filePath, '/tmp/test script.sh');
+  assert.equal(values.command, '');
+});
+
+test('a multi-script task preserves path-only entries alongside inline commands', t => {
+  const form = customForm(t);
+  form.state.scriptEntries[0].filePath = '/tmp/first.py';
+  form.state.addEntry();
+  form.state.scriptEntries[1].content = 'echo second';
+  form.state.addEntry();
+  form.state.scriptEntries[2].filePath = '/tmp/third.sh';
+  form.state.validateParams();
+  assert.deepEqual(form.errors.value, []);
+  const scripts = form.parameters.value.children.find(p => p.key === 'scripts').value;
+  assert.deepEqual(JSON.parse(scripts), [
+    { filePath: '/tmp/first.py' }, { command: 'echo second' }, { filePath: '/tmp/third.sh' },
+  ]);
+});
+
+test('loaded multi-line script edits remain script content rather than an external path', t => {
+  const form = customForm(t);
+  Object.assign(form.state.scriptEntries[0], {
+    filePath: '/tmp/original.sh', externalPath: '/tmp/original.sh',
+    content: '#!/bin/sh\necho edited', scriptLoaded: true,
+  });
+  form.state.validateParams();
+  const values = Object.fromEntries(form.parameters.value.children.map(p => [p.key, p.value]));
+  assert.equal(values.filePath_flag, false);
+  assert.equal(values.command, '#!/bin/sh\necho edited');
+});
+
+test('invalid path-only scripts are rejected instead of saving an empty command', t => {
+  const form = customForm(t);
+  form.state.scriptEntries[0].filePath = '/tmp/not-a-script.txt';
+  form.state.validateParams();
+  assert.equal(form.errors.value.length, 1);
+  assert.equal(form.parameters.value, undefined);
+});
+
+for (const hidden of [false, true]) {
+  for (const failed of [false, true]) {
+    test(`short manual ${failed ? 'failure' : 'success'} refreshes the expanded row with hidden=${hidden}`, async t => {
+      cockpit.hidden = hidden;
+      const task = new TaskInstance('qa_short_run', new CustomTaskTemplate(),
+        new ParameterNode('Custom', 'customTaskConfig'), new TaskSchedule(false, []), '');
+      const previous = Date.UTC(2026, 11, 3, 10);
+      const completed = previous + 60_000;
+      let lastRunMs = previous;
+      let outcome = 'Completed';
+      const scheduler = {
+        getDisplayMeta: async () => ({ statusText: outcome, lastRunMs }),
+        formatLocal: ms => String(ms),
+        runTaskNow: async () => {
+          lastRunMs = completed;
+          outcome = failed ? 'Failed' : 'Completed';
+          return outcome;
+        },
+      };
+      const view = mountSetup(SchedulerView, {}, [
+        [injectionKeys.schedulerInjectionKey, scheduler],
+        [injectionKeys.taskInstancesInjectionKey, ref([task])],
+        [injectionKeys.loadingInjectionKey, ref(false)],
+      ]);
+      t.after(() => view.app.unmount());
+      const row = mountSetup(TaskInstanceTableRow, { task, isExpanded: true }, [
+        [injectionKeys.schedulerInjectionKey, scheduler],
+        [injectionKeys.logInjectionKey, {
+          getLatestStatusFor: async () => ({
+            finishDate: new Date(lastRunMs).toISOString(), exitCode: outcome === 'Failed' ? 1 : 0,
+          }),
+        }],
+      ]);
+      t.after(() => row.app.unmount());
+      await new Promise(resolve => setImmediate(resolve));
+      await nextTick();
+      assert.equal(row.state.lastRunText, `Completed at ${previous}`);
+      view.state.selectedTask = task;
+      view.state.selectedRowIndex = 0;
+      view.state.expandedTaskName = task.name;
+      view.state.taskTableRow = [row.vm];
+      view.state.myTaskLog.getLatestEntryFor = async () => ({ exitCode: failed ? 1 : 0, output: '' });
+      await view.state.runNowYes();
+      assert.equal(view.state.globalLive.lastRunFor(task), `${outcome} at ${completed}`);
+      assert.equal(row.state.lastRunText, `${outcome} at ${completed}`);
+      assert.equal(row.state.statusText, failed ? 'Failed' : 'Completed (manual)');
+      assert.deepEqual(qaState.notifications.map(n => n.title), [
+        'Task Started', failed ? 'Task Failed' : 'Task Successful',
+      ]);
+    });
+  }
+}
 
 test('invalid imported env is rejected before creating a user script or registering a task', async () => {
   const scheduler = new Scheduler([], []);

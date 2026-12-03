@@ -316,9 +316,10 @@ function setParams() {
         // Single script: use legacy format for backward compatibility
         const entry = scriptEntries[0];
         const content = entry.content.trim();
+        const filePath = entry.filePath.trim();
         const isMultiLine = content.includes('\n');
         const hasExternalPath = !!entry.externalPath && entry.filePath === entry.externalPath;
-        const useFilePath = hasExternalPath && !isMultiLine;
+        const useFilePath = !!filePath && (!content || (hasExternalPath && !isMultiLine));
 
         let command = '';
         if (!useFilePath) {
@@ -328,7 +329,7 @@ function setParams() {
         const newParams = new ParameterNode("Custom Task Config", "customTaskConfig")
             .addChild(new BoolParameter("FilePath_flag", "filePath_flag", useFilePath))
             .addChild(new BoolParameter("Command_flag", "command_flag", !useFilePath))
-            .addChild(new StringParameter('FilePath', 'filePath', useFilePath ? entry.filePath : ''))
+            .addChild(new StringParameter('FilePath', 'filePath', useFilePath ? filePath : ''))
             .addChild(new StringParameter('Command', 'command', command))
             .addChild(new StringParameter('Scripts', 'scripts', ''))
             .addChild(new StringParameter('Execution Mode', 'executionMode', 'sequential'));
@@ -339,10 +340,11 @@ function setParams() {
         const scripts: any[] = [];
         for (const entry of scriptEntries) {
             const content = entry.content.trim();
+            const filePath = entry.filePath.trim();
             const hasExternalPath = !!entry.externalPath && entry.filePath === entry.externalPath;
 
-            if (hasExternalPath && !content.includes('\n')) {
-                scripts.push({ filePath: entry.filePath });
+            if (filePath && (!content || (hasExternalPath && !content.includes('\n')))) {
+                scripts.push({ filePath });
             } else {
                 scripts.push({ command: content });
             }

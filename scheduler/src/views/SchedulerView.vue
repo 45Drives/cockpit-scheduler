@@ -548,6 +548,9 @@ const runNowYes: ConfirmationCallback = async () => {
         // Refresh so notifiedFailures gets seeded while the guard is still active,
         // preventing the next regular poll from firing a duplicate toast.
         stoppedByUser.delete(task.name);
+        if (expandedTaskName.value === task.name) {
+            await row?.updateTaskStatus();
+        }
         await globalLive.refreshAll();
         running.value = false;
         manualRunTaskName.value = null;

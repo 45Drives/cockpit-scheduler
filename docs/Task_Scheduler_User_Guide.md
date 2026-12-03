@@ -155,6 +155,8 @@ Depending on state, the dashboard may show:
 - `Failed at ...`
 - `Running now...`
 
+After **Run Now** finishes, the task's result and time refresh without needing **Refresh tasks**, even if the run was too short to appear as running.
+
 ### The Scheduled toggle
 
 The toggle in the **Scheduled** column:
@@ -907,6 +909,8 @@ Provide a script path. The UI validates basic constraints:
 - not be the root directory
 - avoid invalid filename characters
 - end with one of the common script extensions (e.g., `.py`, `.sh`, `.bash`) where applicable
+
+With the command editor empty, the task runs the supplied path directly; **Load** is not required. **Load** opens the script in the editor. Saving multi-line editor content stores a task-managed copy, so edits do not change the original file.
 
 #### Script list mode
 
