@@ -102,19 +102,54 @@ _DISALLOWED_RSYNC_LONG_FLAGS = {
 }
 
 
+# Short options that consume a value (attached, e.g. -fRULE, or as the next token).
+_RSYNC_SHORT_OPTS_WITH_VALUE = set('eBfTM@')
+
+# Long options that consume the next token as their value when written without '='.
+_RSYNC_LONG_OPTS_WITH_VALUE = {
+    '--address', '--backup-dir', '--block-size', '--bwlimit', '--cc', '--checksum-choice',
+    '--checksum-seed', '--chmod', '--chown', '--compare-dest', '--compress-choice',
+    '--compress-level', '--config', '--contimeout', '--copy-as', '--copy-dest', '--debug',
+    '--dparam', '--early-input', '--exclude', '--exclude-from', '--files-from', '--filter',
+    '--groupmap', '--iconv', '--include', '--include-from', '--info', '--link-dest',
+    '--log-file', '--log-file-format', '--log-format', '--max-alloc', '--max-delete',
+    '--max-size', '--min-size', '--modify-window', '--only-write-batch', '--out-format',
+    '--outbuf', '--partial-dir', '--password-file', '--port', '--protocol', '--read-batch',
+    '--remote-option', '--rsh', '--rsync-path', '--skip-compress', '--sockopts', '--stderr',
+    '--stop-after', '--stop-at', '--suffix', '--temp-dir', '--time-limit', '--timeout',
+    '--usermap', '--write-batch', '--zc', '--zl',
+}
+
+
 def validate_custom_rsync_args(custom_parts):
     """Reject custom rsync flags that execute arbitrary commands or hijack files/configs as root."""
     for token in custom_parts:
         if any(c in token for c in ("\r", "\n", "\x00")):
             raise ValueError("Invalid control character in custom rsync arguments.")
+
+    expect_value = False
+    for token in custom_parts:
+        if expect_value:
+            # Option values (e.g. the '- *.cache' in -f '- *.cache') are not option names.
+            expect_value = False
+            continue
+        if token == "--":
+            break
         if token.startswith("--"):
             flag = token.split("=", 1)[0].strip().lower()
             if flag in _DISALLOWED_RSYNC_LONG_FLAGS:
                 raise ValueError(f"Disallowed custom rsync flag: {flag}")
+            expect_value = "=" not in token and flag in _RSYNC_LONG_OPTS_WITH_VALUE
         elif token.startswith("-") and len(token) > 1:
-            # Catch -e or clustered short flags containing 'e' (e.g. -avze)
-            if "e" in token[1:]:
-                raise ValueError(f"Disallowed custom rsync flag: {token}")
+            cluster = token[1:]
+            for i, ch in enumerate(cluster):
+                if ch == "e":
+                    # -e / clustered -avze sets the remote shell command
+                    raise ValueError(f"Disallowed custom rsync flag: {token}")
+                if ch in _RSYNC_SHORT_OPTS_WITH_VALUE:
+                    # Remainder of the cluster is the value; otherwise the next token is.
+                    expect_value = i == len(cluster) - 1
+                    break
     return custom_parts
 
 

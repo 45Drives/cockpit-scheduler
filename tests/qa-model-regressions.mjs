@@ -254,6 +254,42 @@ test('valid imported scripts still reach registration', async () => {
   assert.equal(qaState.writes[0][1], '#!/bin/bash\necho original');
 });
 
+test('multiline Custom Task commands pass import precheck and reach registration', async () => {
+  const scheduler = new Scheduler([], []);
+  let registrations = 0;
+  scheduler.registerTaskInstance = async () => { registrations++; };
+  const ok = await scheduler.importTasks(JSON.stringify({ tasks: [{
+    name: 'qa_multiline', template: 'CustomTask',
+    parameters: { customTaskConfig_command: 'echo one\necho two', customTaskConfig_command_flag: 'true' },
+    schedule: {},
+  }] }));
+  assert.deepEqual(ok.errors, []);
+  assert.deepEqual(ok.imported, ['qa_multiline']);
+  assert.equal(registrations, 1);
+
+  const bad = await scheduler.importTasks(JSON.stringify({ tasks: [{
+    name: 'qa_nul', template: 'CustomTask',
+    parameters: { customTaskConfig_command: 'echo one\necho\0two' }, schedule: {},
+  }] }));
+  assert.equal(bad.errors.length, 1);
+  assert.equal(registrations, 1);
+
+  for (const backend of ['legacy', 'daemon']) {
+    qaState.writes = [];
+    const real = new Scheduler([], []);
+    await real.init();
+    real.backend = backend;
+    const imported = await real.importTasks(JSON.stringify({ tasks: [{
+      name: 'qa_multiline', template: 'CustomTask',
+      parameters: { customTaskConfig_command: 'echo one\necho two', customTaskConfig_command_flag: 'true' },
+      schedule: {},
+    }] }));
+    assert.deepEqual(imported.errors, [], backend);
+    const script = qaState.writes.find(([p]) => p.endsWith('/user_scripts/qa_multiline.sh'));
+    assert.equal(script?.[1], '#!/bin/bash\necho one\necho two', backend);
+  }
+});
+
 test('legacy and daemon deletion remove only the per-task debug log', async () => {
   const task = new TaskInstance('qa_task', new CustomTaskTemplate(), new ParameterNode('Custom', 'customTaskConfig'),
     new TaskSchedule(false, []), '');

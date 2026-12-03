@@ -199,6 +199,23 @@ def test_netcat_allow_ssh_peer_and_mbuffer_bind_address(monkeypatch):
 # ---------------------------------------------------------------------------
 
 @requires_source_checkout
+@pytest.mark.parametrize("helper", ["create", "update", "delete"])
+def test_rclone_ensure_parent_preserves_existing_dirs(helper, tmp_path):
+    mod = _load_module(f"rclone_{helper}_mod", FE_SCRIPTS / f"{helper}-rclone-remote.py")
+
+    shared = tmp_path / "etc"
+    shared.mkdir()
+    shared.chmod(0o755)
+    mod._ensure_parent(str(shared / "rclone.conf"), None, None)
+    assert stat.S_IMODE(shared.stat().st_mode) == 0o755
+
+    mod._ensure_parent(str(shared / "a" / "b" / "rclone.conf"), None, None)
+    assert stat.S_IMODE(shared.stat().st_mode) == 0o755
+    assert stat.S_IMODE((shared / "a").stat().st_mode) == 0o700
+    assert stat.S_IMODE((shared / "a" / "b").stat().st_mode) == 0o700
+
+
+@requires_source_checkout
 def test_rclone_remote_writers_stdin_permissions_and_ini_injection(tmp_path):
     conf_dir = tmp_path / "rclone"
     conf_path = conf_dir / "rclone.conf"
@@ -261,9 +278,20 @@ def test_rsync_custom_args_block_dangerous_flags():
     assert mod.validate_custom_rsync_args(["--partial", "--max-size=100M", "-z"]) == [
         "--partial", "--max-size=100M", "-z"
     ]
+    for ok in (
+        ["-f", "- *.cache"],
+        ["-avf- *.temp"],
+        ["--exclude", "-e"],
+        ["--filter", "- .Trash-*"],
+        ["-T", "/tmp/-e"],
+        ["--", "-e"],
+    ):
+        assert mod.validate_custom_rsync_args(ok) == ok
     for bad in (
         ["-e", "sh -c id"],
         ["-avze", "sh"],
+        ["-f", "- x", "-e", "sh"],
+        ["--exclude=-x", "-e", "sh"],
         ["--rsh=sh"],
         ["--rsync-path=id"],
         ["--log-file=/etc/cron.d/pwn"],

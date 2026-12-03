@@ -163,20 +163,30 @@ def _expand_user_config(
 
 def _ensure_parent(conf_path: str, uid: Optional[int], gid: Optional[int]) -> None:
     """
-    Ensure parent directory exists with restrictive permissions and optionally chown it.
+    Ensure the parent directory exists. Only directories created here are restricted to 0700
+    and chowned; existing parents (e.g. /etc for --config /etc/rclone.conf) keep their mode/owner.
     """
-    d = os.path.dirname(conf_path)
+    d = os.path.abspath(os.path.dirname(conf_path))
+    created = []
+    probe = d
+    while probe and not os.path.isdir(probe):
+        created.append(probe)
+        parent = os.path.dirname(probe)
+        if parent == probe:
+            break
+        probe = parent
     os.makedirs(d, mode=0o700, exist_ok=True)
-    try:
-        os.chmod(d, 0o700)
-    except PermissionError:
-        pass
-    try:
-        if uid is not None and os.geteuid() == 0:
-            os.chown(d, uid, gid if gid is not None else uid)
-    except PermissionError:
-        # best-effort; ignore if we can't chown
-        pass
+    for path in reversed(created):
+        try:
+            os.chmod(path, 0o700)
+        except PermissionError:
+            pass
+        try:
+            if uid is not None and os.geteuid() == 0:
+                os.chown(path, uid, gid if gid is not None else uid)
+        except PermissionError:
+            # best-effort; ignore if we can't chown
+            pass
 
 
 def _write_config_atomic(

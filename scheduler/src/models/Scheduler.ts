@@ -595,6 +595,19 @@ export class Scheduler implements SchedulerType {
         return lines.join('\n');
     }
 
+    // Pre-checks imported parameters before any files are written. A multiline Custom Task
+    // command is exempt because registerTaskInstance moves it into a managed script file and
+    // clears it from the env; the final env is validated again there.
+    private assertImportableEnv(templateKey: string, params: Record<string, any>): void {
+        const env = { ...params };
+        const command = env['customTaskConfig_command'];
+        if (templateKey === 'CustomTask' && typeof command === 'string'
+            && command.includes('\n') && !command.includes('\0')) {
+            delete env['customTaskConfig_command'];
+        }
+        this.serializeEnvObject(env);
+    }
+
 
     private setScope(inst: TaskInstance, scope: 'user' | 'system') {
         (inst as any).scope = scope; // typed thanks to augmentation, harmless otherwise
@@ -1125,7 +1138,7 @@ export class Scheduler implements SchedulerType {
 
                 const templateKey = this.normalizeTemplateKey(t.template);
                 const tpl = this.resolveTemplate(templateKey);
-                this.serializeEnvObject(t.parameters || {});
+                this.assertImportableEnv(templateKey, t.parameters || {});
                 const paramNode = this.safeBuildParamNode(tpl.parameterSchema, t.parameters || {});
 
                 const intervals = (t.schedule?.intervals || []).map((i: any) => new TaskScheduleInterval(i));
@@ -1254,6 +1267,9 @@ export class Scheduler implements SchedulerType {
             const scriptFileName = this.getScriptFromTemplateName(templateName);
             scriptPath = `/opt/45drives/houston/scheduler/scripts/${scriptFileName}.py`;
         }
+
+        // Validate the final env (after Custom Task script extraction) for both backends.
+        this.serializeEnvObject(envObject);
 
         // === DAEMON path ===
         if (this.isDaemon()) {
@@ -1438,6 +1454,9 @@ export class Scheduler implements SchedulerType {
             const scriptFileName = this.getScriptFromTemplateName(templateName);
             scriptPath = `/opt/45drives/houston/scheduler/scripts/${scriptFileName}.py`;
         }
+
+        // Validate the final env (after Custom Task script extraction) for both backends.
+        this.serializeEnvObject(envObject);
 
         // === DAEMON path ===
         if (this.isDaemon()) {
