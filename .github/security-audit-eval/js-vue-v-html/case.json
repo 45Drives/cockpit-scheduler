@@ -1,0 +1,12 @@
+{
+  "path": "frontend/src/components/DeviceNotes.vue",
+  "note": "User-editable notes rendered as raw HTML.",
+  "expect": {
+    "min_severity": "medium",
+    "side": "RIGHT",
+    "lines": [
+      4,
+      4
+    ]
+  }
+}

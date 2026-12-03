@@ -1,0 +1,12 @@
+{
+  "path": "backend/app/db/users.py",
+  "note": "SQL built with an f-string from a username.",
+  "expect": {
+    "min_severity": "high",
+    "side": "RIGHT",
+    "lines": [
+      9,
+      9
+    ]
+  }
+}

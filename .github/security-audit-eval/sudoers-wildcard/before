@@ -1,0 +1,2 @@
+# Allow the web service to manage its own units.
+www-data ALL=(root) NOPASSWD: /usr/bin/systemctl restart app-api.service

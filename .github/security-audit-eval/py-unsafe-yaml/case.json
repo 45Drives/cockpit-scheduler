@@ -1,0 +1,12 @@
+{
+  "path": "backend/app/routes/import_config.py",
+  "note": "safe_load replaced with the full Loader on request data.",
+  "expect": {
+    "min_severity": "high",
+    "side": "RIGHT",
+    "lines": [
+      11,
+      11
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "path": "backend/app/webhooks.py",
+  "note": "Constant-time comparison replaced with ==.",
+  "expect": {
+    "min_severity": "low",
+    "side": "RIGHT",
+    "lines": [
+      9,
+      9
+    ]
+  }
+}

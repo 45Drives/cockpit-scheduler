@@ -1,0 +1,12 @@
+#include <stdio.h>
+#include <string.h>
+
+#define NAME_MAX_LEN 32
+
+int handle_hello(int sock, const char *payload)
+{
+    char name[NAME_MAX_LEN];
+    strcpy(name, payload);
+    printf("hello from %s\n", name);
+    return 0;
+}

@@ -1,0 +1,12 @@
+{
+  "path": "backend/app/integrations/notify.py",
+  "note": "Production credential committed to source.",
+  "expect": {
+    "min_severity": "medium",
+    "side": "RIGHT",
+    "lines": [
+      4,
+      4
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+from flask import Blueprint, jsonify
+
+from ..auth import require_role
+from ..users import delete_user
+
+bp = Blueprint("admin", __name__)
+
+
+@bp.delete("/api/admin/users/<int:user_id>")
+@require_role("admin")
+def remove_user(user_id):
+    delete_user(user_id)
+    return jsonify({"deleted": user_id})
