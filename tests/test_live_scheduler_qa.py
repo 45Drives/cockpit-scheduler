@@ -16,6 +16,11 @@ spec = importlib.util.spec_from_file_location("live_scheduler_qa", Path(__file__
 qa = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(qa)
 
+overnight_spec = importlib.util.spec_from_file_location(
+    "overnight_cloud_qa", Path(__file__).with_name("overnight-cloud-qa.py"))
+overnight = importlib.util.module_from_spec(overnight_spec)
+overnight_spec.loader.exec_module(overnight)
+
 
 @pytest.fixture
 def runner(tmp_path, monkeypatch):
@@ -318,3 +323,41 @@ def test_native_refresh_blocks_without_secret_free_packaged_client_file(runner, 
 def test_parse_expiry_accepts_rclone_nanoseconds():
     parsed = qa.parse_expiry("2026-12-02T09:25:31.123456789-04:00")
     assert parsed.microsecond == 123456 and parsed.utcoffset() is not None
+
+
+@pytest.mark.parametrize("base", ["", "/", "bucket/../other", "bucket//other", "bucket\nother"])
+def test_overnight_cloud_rejects_unsafe_target(base):
+    with pytest.raises(overnight.Failure):
+        overnight.validate_target("testremote", base)
+
+
+def test_overnight_cloud_does_not_claim_refresh_from_an_unchanged_token():
+    started = overnight.expiry("2026-12-03T13:55:59-05:00")
+    original = overnight.expiry("2026-12-03T14:55:05.397772087-05:00")
+    finished = overnight.expiry("2026-12-03T15:20:00-05:00")
+    checks = overnight.expiry_checks(started, finished, original, original)
+    assert checks == {"transfer-spanned-natural-expiry": "PASS",
+                      "transfer-refreshed-token": "INCOMPLETE"}
+    renewed = overnight.expiry("2026-12-03T16:00:00-05:00")
+    assert set(overnight.expiry_checks(started, finished, original, renewed).values()) == {"PASS"}
+    assert overnight.expiry_checks(started, started, original, renewed)[
+        "transfer-spanned-natural-expiry"] == "FAIL"
+
+
+def test_overnight_cloud_refuses_purge_on_wrong_marker(tmp_path, monkeypatch):
+    harness = overnight.OvernightQA.__new__(overnight.OvernightQA)
+    harness.work = tmp_path
+    harness.verifier = tmp_path / "verifier.conf"
+    harness.target = "testremote:bucket/scheduler_qa_owned"
+    harness.owner = "owned"
+    monkeypatch.setattr(overnight.subprocess, "check_output", lambda *a, **k: b"not-owned")
+    monkeypatch.setattr(harness, "rclone", lambda *a, **k: pytest.fail("unsafe purge"))
+    with pytest.raises(overnight.Failure, match="ownership mismatch"):
+        harness.cleanup()
+
+
+def test_overnight_cloud_manifest_rejects_symlinks(tmp_path):
+    (tmp_path / "payload.bin").write_bytes(b"fixture")
+    (tmp_path / "link").symlink_to(tmp_path / "payload.bin")
+    with pytest.raises(overnight.Failure, match="symlink"):
+        overnight.file_hashes(tmp_path)
