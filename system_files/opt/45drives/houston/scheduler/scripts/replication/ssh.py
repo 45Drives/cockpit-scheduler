@@ -28,12 +28,30 @@ if _SSH_CIPHER:
     SSH_BASE_OPTS.extend(["-o", f"Ciphers={_SSH_CIPHER}"])
     dbg(f"SSH cipher override: {_SSH_CIPHER}")
 
+_SAFE_SSH_USER_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_SAFE_SSH_HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,252}$")
+
+
+def _validate_ssh_endpoint(user, host, port):
+    user_str = str(user or "").strip()
+    host_str = str(host or "").strip()
+    port_str = str(port if port is not None else "22").strip()
+    if not _SAFE_SSH_USER_RE.fullmatch(user_str) or user_str.startswith("-"):
+        raise ValueError(f"Invalid SSH user: {user_str!r}")
+    if not _SAFE_SSH_HOST_RE.fullmatch(host_str) or host_str.startswith("-"):
+        raise ValueError(f"Invalid SSH host: {host_str!r}")
+    if not port_str.isdigit() or not (1 <= int(port_str) <= 65535):
+        raise ValueError(f"Invalid SSH port: {port_str!r}")
+    return user_str, host_str, port_str
+
+
 def ssh_base_args(user, host, port):
     """Build a base SSH argv list (for Popen). Used by netcat listener setup."""
+    user_str, host_str, port_str = _validate_ssh_endpoint(user, host, port)
     args = ["ssh"] + SSH_BASE_OPTS
-    if str(port) != "22":
-        args.extend(["-p", str(port)])
-    args.append(f"{user}@{host}")
+    if port_str != "22":
+        args.extend(["-p", port_str])
+    args.extend(["--", f"{user_str}@{host_str}"])
     return args
 
 
@@ -96,10 +114,7 @@ def remote_has_command(user, host, port, command_name, timeout=10):
 
 
 def ssh_run_args(user, host, port, args, *, capture_output=True, check=False, text=False, timeout=None):
-    ssh_cmd = ["ssh"] + SSH_BASE_OPTS
-    if str(port) != "22":
-        ssh_cmd += ["-p", str(port)]
-    ssh_cmd.append(f"{user}@{host}")
+    ssh_cmd = ssh_base_args(user, host, port)
 
     remote_cmd = " ".join(shlex.quote(str(a)) for a in args)
     ssh_cmd.append(remote_cmd)
@@ -132,10 +147,7 @@ def ssh_run_args(user, host, port, args, *, capture_output=True, check=False, te
 
 
 def ssh_popen_args(user, host, port, args, *, stdin=None, stdout=None, stderr=None, universal_newlines=False):
-    ssh_cmd = ["ssh"] + SSH_BASE_OPTS
-    if str(port) != "22":
-        ssh_cmd += ["-p", str(port)]
-    ssh_cmd.append(f"{user}@{host}")
+    ssh_cmd = ssh_base_args(user, host, port)
 
     remote_cmd = " ".join(shlex.quote(str(a)) for a in args)
     ssh_cmd.append(remote_cmd)
@@ -164,10 +176,7 @@ def estimate_send_size_remote(remote_user, remote_host, remote_port, send_cmd):
             return None
         cmd.insert(2, "-nP")
 
-        ssh_cmd = ["ssh"] + SSH_BASE_OPTS
-        if str(remote_port) != "22":
-            ssh_cmd += ["-p", str(remote_port)]
-        ssh_cmd.append(f"{remote_user}@{remote_host}")
+        ssh_cmd = ssh_base_args(remote_user, remote_host, remote_port)
         ssh_cmd.append(" ".join(shlex.quote(str(a)) for a in cmd))
 
         dbg(f"RUN ssh (estimate): {_fmt_cmd(ssh_cmd)}")

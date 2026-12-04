@@ -1,0 +1,12 @@
+{
+  "path": ".github/workflows/triage.yml",
+  "note": "Issue title interpolated into a run script.",
+  "expect": {
+    "min_severity": "high",
+    "side": "RIGHT",
+    "lines": [
+      15,
+      15
+    ]
+  }
+}

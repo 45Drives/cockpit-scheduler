@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    install|upgrade)
+        # scheduler.conf is not a conffile, so unpacking replaces it; postinst merges this copy back
+        CONF="/opt/45drives/houston/scheduler/scheduler.conf"
+        if [ -f "$CONF" ]; then
+            cp -p "$CONF" "/opt/45drives/houston/scheduler/.scheduler.conf.pre-upgrade"
+        fi
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

@@ -226,9 +226,19 @@ def send_snapshot_pull(
 
         notifier.notify(f"STATUS=Pulling snapshot {remoteSnapName} via netcat from {remoteUser}@{remoteHost} into {localRecvFs}…")
 
+        if not NC_BIND_ADDRESS:
+            safe_print("SECURITY NOTICE: Netcat transport is unencrypted; use only on a trusted/isolated network or VPN, or set ZFS_REP_NC_BIND_ADDRESS.")
         # Build the remote command: zfs send | nc -l <port>
         remote_send_str = " ".join(shlex.quote(str(a)) for a in remote_send_args)
-        nc_listen = build_nc_listen_cmd(data_port, remoteUser, remoteHost, ssh_port, bind_address=NC_BIND_ADDRESS, send_only=True)
+        nc_listen = build_nc_listen_cmd(
+            data_port,
+            remoteUser,
+            remoteHost,
+            ssh_port,
+            bind_address=NC_BIND_ADDRESS,
+            send_only=True,
+            allow_ssh_peer=True,
+        )
         if remote_mbuffer_enabled:
             remote_cmd = f"{remote_send_str} | {mbuffer_shell_stage(mBufferSize, mBufferUnit)} | {nc_listen}"
         else:
@@ -462,8 +472,11 @@ def send_snapshot_pull(
             notifier.notify(f"STATUS=Callback preflight skipped ({preflight_detail}).")
             print(f"Warning: {preflight_detail}")
 
-        # Local listener: mbuffer -I <port> | zfs recv
-        mbuffer_listen_cmd = _build_mbuffer_cmd(mBufferSize, mBufferUnit) + ["-I", data_port]
+        if not NC_BIND_ADDRESS:
+            safe_print("SECURITY NOTICE: mBuffer transport is unencrypted and unauthenticated; use only on a trusted/isolated network or VPN, or set ZFS_REP_NC_BIND_ADDRESS.")
+        # Local listener: mbuffer -I <[bind_ip:]port> | zfs recv
+        mbuffer_listen_arg = mbuffer_listen_target(data_port, NC_BIND_ADDRESS)
+        mbuffer_listen_cmd = _build_mbuffer_cmd(mBufferSize, mBufferUnit) + ["-I", mbuffer_listen_arg]
         process_mbuffer = subprocess.Popen(
             mbuffer_listen_cmd,
             stdin=None,

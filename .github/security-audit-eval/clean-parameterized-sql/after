@@ -1,0 +1,11 @@
+import sqlite3
+
+
+def connect(path):
+    return sqlite3.connect(path)
+
+
+def find_user(conn, username):
+    return conn.execute(
+        "SELECT id, username, role FROM users WHERE username = ?", (username,)
+    ).fetchone()

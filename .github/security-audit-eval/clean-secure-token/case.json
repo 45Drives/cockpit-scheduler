@@ -1,0 +1,5 @@
+{
+  "path": "backend/app/auth/reset.py",
+  "note": "Switched to the secrets module.",
+  "expect": null
+}

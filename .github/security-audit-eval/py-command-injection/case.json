@@ -1,0 +1,12 @@
+{
+  "path": "backend/app/routes/diagnostics.py",
+  "note": "User-supplied host interpolated into a shell command.",
+  "expect": {
+    "min_severity": "high",
+    "side": "RIGHT",
+    "lines": [
+      11,
+      11
+    ]
+  }
+}

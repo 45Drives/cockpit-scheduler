@@ -1,0 +1,6 @@
+from pathlib import Path
+
+from flask import Blueprint
+
+bp = Blueprint("files", __name__)
+EXPORT_DIR = Path("/var/lib/app/exports").resolve()

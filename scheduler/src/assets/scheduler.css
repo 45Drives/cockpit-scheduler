@@ -44,3 +44,68 @@
 .border-success {
   border-color: var(--btn-success-border) !important;
 }
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #1d4ed8 !important;
+  outline-offset: 3px;
+}
+
+.dark button:focus-visible,
+.dark a:focus-visible,
+.dark input:focus-visible,
+.dark select:focus-visible,
+.dark textarea:focus-visible,
+.dark [tabindex]:focus-visible {
+  outline-color: #93c5fd !important;
+}
+
+.scheduler-settings .flex.items-center {
+  flex-wrap: wrap;
+}
+
+.scheduler-settings .btn {
+  flex-shrink: 0;
+  white-space: normal;
+}
+
+@container (max-width: 44rem) {
+  .task-parameters > .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .task-parameters > .grid > * {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    min-width: 0;
+  }
+}
+
+/* Keep semantic feedback readable on both scheduler surfaces. */
+html:not(.dark) .text-danger,
+html:not(.dark) .text-red-400,
+html:not(.dark) .text-red-500,
+html:not(.dark) .text-rose-600 {
+  color: #be123c;
+}
+
+html:not(.dark) .text-warning,
+html:not(.dark) .text-yellow-500,
+html:not(.dark) .text-amber-600 {
+  color: #92400e;
+}
+
+html:not(.dark) .btn-danger:not(:disabled):not(.disabled) {
+  background-color: #be123c;
+  border-color: #be123c;
+  color: #fff;
+}
+
+html:not(.dark) .btn-danger:not(:disabled):not(.disabled):hover {
+  background-color: #9f1239;
+  border-color: #9f1239;
+}

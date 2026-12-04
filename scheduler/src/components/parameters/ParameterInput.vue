@@ -1,5 +1,5 @@
 <template>
-    <div class="mt-3">
+    <div class="task-parameters mt-3">
         <ZfsRepTaskParams v-if="template!.name == 'ZFS Replication Task'" ref="activeComponent" :simple="props.simple"
             :parameterSchema="template!.parameterSchema" :task="props.task" @open-wireshield="emit('open-wireshield')" />
         <AutomatedSnapshotTaskParams v-else-if="template!.name == 'Automated Snapshot Task'" ref="activeComponent"

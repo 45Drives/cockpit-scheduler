@@ -73,7 +73,10 @@ def configure_standard_streams():
     if not isinstance(sys.stderr, SafeStream):
         sys.stderr = SafeStream(sys.stderr, mirror=_mirror_to_debug_log("stderr"))
 
-_DEBUG_TASK_NAME = os.environ.get("taskName", "").strip()
+# Strip anything that could escape /tmp or alias another path; this script runs as root.
+_DEBUG_TASK_NAME = "".join(
+    c for c in os.environ.get("taskName", "").strip() if c.isalnum() or c in "-_"
+)[:64]
 # An empty ZFS_REP_DEBUG_LOG in the unit's env file would otherwise win over the default.
 DEBUG_LOG = os.environ.get("ZFS_REP_DEBUG_LOG", "").strip() or (
     f"/tmp/zfs_rep_debug_{_DEBUG_TASK_NAME}.log" if _DEBUG_TASK_NAME else "/tmp/zfs_rep_debug.log"
@@ -109,7 +112,9 @@ def dbg(msg: str):
         return
     try:
         line = f"{datetime.datetime.now().isoformat()} {msg}\n"
-        with open(DEBUG_LOG, "a") as f:
+        # O_NOFOLLOW + 0o600: refuse symlink traversal in world-writable /tmp and keep verbose SSH output root-only.
+        fd = os.open(DEBUG_LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "a") as f:
             f.write(line)
     except Exception as e:
         # Without this the debug log simply stays empty with no trace of why.

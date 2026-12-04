@@ -1,0 +1,5 @@
+{
+  "path": "backend/app/routes/files.py",
+  "note": "Resolved path confined to the export directory.",
+  "expect": null
+}

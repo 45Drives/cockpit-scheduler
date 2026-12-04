@@ -1,0 +1,12 @@
+import subprocess
+
+from flask import Blueprint, jsonify, request
+
+bp = Blueprint("diagnostics", __name__)
+
+
+@bp.post("/api/diagnostics/ping")
+def ping():
+    host = request.json.get("host", "")
+    output = subprocess.check_output(f"ping -c 3 {host}", shell=True, text=True)
+    return jsonify({"output": output})

@@ -33,7 +33,7 @@ function remotePayload(remote: CloudSyncRemote, paramMap: Record<string, any>): 
     return JSON.stringify({ ...remote, authParams: paramMap });
 }
 
-import { execCommand } from '../utils/commandGate';
+import { execCommand, execCommandWithStdin } from '../utils/commandGate';
 
 async function runCommand(
     argv: string[],
@@ -160,11 +160,10 @@ export class RemoteManager implements RemoteManagerType {
         const cockpitUser = await (window as any).cockpit.user();
         const username: string = cockpitUser?.name;
 
-        const args = ['/usr/bin/env', 'python3', '-c', create_cloud_sync_remote_script,
-            '--data', remoteJsonString];
+        const args = ['/usr/bin/env', 'python3', '-c', create_cloud_sync_remote_script, '--data-stdin'];
         if (username) { args.push('--user', username); }
 
-        await runCommand(args, { superuser: 'try' });
+        await execCommandWithStdin(args, remoteJsonString, { superuser: 'try' }, true);
 
         this.cloudSyncRemotes.push(remote);
         return remote;
@@ -198,10 +197,10 @@ export class RemoteManager implements RemoteManagerType {
         const username: string = cockpitUser?.name;
 
         const args = ['/usr/bin/env', 'python3', '-c', update_cloud_sync_remote_script,
-            '--old_name', oldName, '--data', remoteJson];
+            '--old_name', oldName, '--data-stdin'];
         if (username) { args.push('--user', username); }
 
-        await runCommand(args, { superuser: 'try' });
+        await execCommandWithStdin(args, remoteJson, { superuser: 'try' }, true);
 
         const i = this.cloudSyncRemotes.findIndex(r => r.name === oldName);
         if (i !== -1) this.cloudSyncRemotes.splice(i, 1, remote);

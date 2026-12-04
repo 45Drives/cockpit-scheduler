@@ -1,0 +1,12 @@
+import os
+
+from flask import Blueprint, request, send_file
+
+bp = Blueprint("files", __name__)
+EXPORT_DIR = "/var/lib/app/exports"
+
+
+@bp.get("/api/exports/download")
+def download():
+    name = request.args["name"]
+    return send_file(os.path.join(EXPORT_DIR, name))

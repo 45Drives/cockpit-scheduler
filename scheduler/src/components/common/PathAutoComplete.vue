@@ -1,6 +1,6 @@
 <template>
     <div class="relative">
-        <input ref="inputEl" type="text" :value="modelValue" @input="handleInput" @focus="ac.onFocus()"
+        <input v-bind="$attrs" ref="inputEl" type="text" :value="modelValue" @input="handleInput" @focus="ac.onFocus()"
             @blur="handleBlur" @keydown="handleKeydown" :class="[
                 'block w-full input-textlike sm:text-sm bg-default text-default',
                 error ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '',
@@ -40,6 +40,8 @@
 <script setup lang="ts">
 import { ref, watch, nextTick, computed, toRef, onMounted } from 'vue';
 import { usePathAutoComplete, type PathEntry } from '../../composables/usePathAutoComplete';
+
+defineOptions({ inheritAttrs: false });
 
 interface Props {
     modelValue: string;

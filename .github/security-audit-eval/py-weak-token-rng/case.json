@@ -1,0 +1,12 @@
+{
+  "path": "backend/app/auth/reset.py",
+  "note": "Password-reset token from a time-seeded non-crypto RNG.",
+  "expect": {
+    "min_severity": "medium",
+    "side": "RIGHT",
+    "lines": [
+      8,
+      9
+    ]
+  }
+}
