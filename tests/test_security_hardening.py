@@ -345,6 +345,22 @@ def test_replication_debug_log_refuses_symlink_and_uses_0600(tmp_path, monkeypat
     assert real_log.exists()
     assert stat.S_IMODE(real_log.stat().st_mode) == 0o600
 
+    real_log.chmod(0o644)
+    logging_utils.dbg("tighten existing log")
+    assert stat.S_IMODE(real_log.stat().st_mode) == 0o600
+
+    other_user_log = tmp_path / "other-user.log"
+    other_user_log.write_text("existing")
+    other_user_log.chmod(0o644)
+    monkeypatch.setattr(logging_utils, "DEBUG_LOG", str(other_user_log))
+    monkeypatch.setattr(
+        logging_utils.os,
+        "geteuid",
+        lambda: other_user_log.stat().st_uid + 1,
+    )
+    logging_utils.dbg("do not change another user's log")
+    assert stat.S_IMODE(other_user_log.stat().st_mode) == 0o644
+
     victim = tmp_path / "victim.txt"
     victim.write_text("original")
     symlink_log = tmp_path / "symlink.log"

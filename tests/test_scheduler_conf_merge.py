@@ -74,6 +74,19 @@ def test_options_new_in_package_survive_merge(tmp_path):
     assert merged.get("retry", "new_option") == "9"
 
 
+def test_multiline_retry_values_survive_merge(tmp_path):
+    conf = tmp_path / "scheduler.conf"
+    backup = tmp_path / "backup"
+    conf.write_text("[retry]\nrestart_sec = 5\n")
+    backup.write_text("[retry]\nrestart_sec =\n    17\n")
+
+    assert merge_conf.main(["merge", str(backup), str(conf)]) == 0
+
+    merged = _read(conf)
+    assert merged.getint("retry", "restart_sec") == 17
+    assert not backup.exists()
+
+
 def test_invalid_backup_keeps_defaults_and_backup(tmp_path):
     conf = tmp_path / "scheduler.conf"
     backup = tmp_path / "backup"

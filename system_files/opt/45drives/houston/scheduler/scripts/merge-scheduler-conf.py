@@ -24,18 +24,21 @@ OPTION_RE = re.compile(r"^(\s*)([^#;\s\[][^=:]*?)(\s*[=:]\s*)(.*?)\s*$")
 
 def parse_options(text):
     """Return ``{section: [(key, value), ...]}`` in file order."""
+    parser = configparser.ConfigParser(interpolation=None)
+    parser.optionxform = str
+    parser.read_string(text)
+
     sections = {}
-    current = None
-    for line in text.splitlines():
-        match = SECTION_RE.match(line)
-        if match:
-            current = match.group(1).strip()
-            sections.setdefault(current, [])
-            continue
-        match = OPTION_RE.match(line)
-        if match and current is not None:
-            sections[current].append((match.group(2).strip(), match.group(4)))
+    for section in parser.sections():
+        sections[section] = list(parser._sections[section].items())
+    if parser.defaults():
+        sections["DEFAULT"] = list(parser.defaults().items())
     return sections
+
+
+def format_option(key, value):
+    """Indent continuation lines so ConfigParser reads them as one value."""
+    return "{} = {}".format(key, value.replace("\n", "\n    "))
 
 
 def merge(new_text, old_text):
@@ -60,7 +63,7 @@ def merge(new_text, old_text):
         while out and not out[-1].strip():
             out.pop()
         for key, value in missing:
-            out.append("{} = {}".format(key, value))
+            out.append(format_option(key, value))
             applied.add((section, key.lower()))
         out.append("")
 
@@ -77,7 +80,12 @@ def merge(new_text, old_text):
             key = match.group(2).strip().lower()
             previous = old_lookup.get(current, {}).get(key)
             if previous is not None:
-                line = match.group(1) + match.group(2) + match.group(3) + previous[1]
+                line = (
+                    match.group(1)
+                    + match.group(2)
+                    + match.group(3)
+                    + previous[1].replace("\n", "\n    ")
+                )
                 applied.add((current, key))
         out.append(line)
     if current is not None:

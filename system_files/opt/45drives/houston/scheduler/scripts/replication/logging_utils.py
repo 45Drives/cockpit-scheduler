@@ -115,6 +115,9 @@ def dbg(msg: str):
         # O_NOFOLLOW + 0o600: refuse symlink traversal in world-writable /tmp and keep verbose SSH output root-only.
         fd = os.open(DEBUG_LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "a") as f:
+            if os.fstat(f.fileno()).st_uid != os.geteuid():
+                raise PermissionError("debug log is owned by another user")
+            os.fchmod(f.fileno(), 0o600)
             f.write(line)
     except Exception as e:
         # Without this the debug log simply stays empty with no trace of why.

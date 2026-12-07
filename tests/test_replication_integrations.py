@@ -1,4 +1,5 @@
 import json
+import os
 from types import SimpleNamespace
 
 import notify
@@ -23,10 +24,42 @@ def test_systemd_notifier_fallback_supports_abstract_socket(monkeypatch):
 
 def test_houston_notification_serializes_payload(monkeypatch, tmp_path):
     calls = []
-    monkeypatch.setattr(notifications, "open", lambda *args, **kwargs: (tmp_path / "notify.log").open("a"), raising=False)
-    monkeypatch.setattr(notifications.subprocess, "run", lambda cmd, **kwargs: calls.append((cmd, kwargs)) or SimpleNamespace(returncode=0))
+    real_open = os.open
+    monkeypatch.setattr(
+        notifications.os,
+        "open",
+        lambda path, flags, mode=0o777: real_open(str(tmp_path / "notify.log"), flags, mode),
+    )
+    monkeypatch.setattr(
+        notifications.subprocess,
+        "run",
+        lambda cmd, **kwargs: calls.append((cmd, kwargs)) or SimpleNamespace(returncode=0),
+    )
     payload = {"event": "zfs_replication_failed", "errors": "boom"}
     notifications.send_houston_notification(payload)
     assert calls[0][0][:2] == ["python3", "/opt/45drives/houston/houston-notify"]
     assert json.loads(calls[0][0][2]) == payload
+    assert calls[0][1]["stdout"].closed
 
+
+def test_houston_notification_is_sent_when_debug_log_cannot_open(monkeypatch):
+    calls = []
+
+    def fail_open(*args, **kwargs):
+        raise OSError("refused")
+
+    monkeypatch.setattr(
+        notifications.os,
+        "open",
+        fail_open,
+    )
+    monkeypatch.setattr(
+        notifications.subprocess,
+        "run",
+        lambda cmd, **kwargs: calls.append((cmd, kwargs)) or SimpleNamespace(returncode=0),
+    )
+
+    notifications.send_houston_notification({"event": "zfs_replication_failed"})
+
+    assert len(calls) == 1
+    assert calls[0][1]["stdout"] == notifications.subprocess.DEVNULL
