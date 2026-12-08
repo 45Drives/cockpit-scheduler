@@ -1,3 +1,3 @@
-## task scheduler 1.10.0-3
+## task scheduler 1.10.0-4
 
-* Refresh task status after manual runs and preserve custom script paths when saving tasks.
+* Building new testing package for final QA pass
