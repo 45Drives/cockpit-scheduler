@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+KEY_DIR=/etc/app/keys
+mkdir -p "$KEY_DIR"
+if [ ! -f "$KEY_DIR/server.key" ]; then
+    openssl genpkey -algorithm ed25519 -out "$KEY_DIR/server.key"
+fi
+chmod 0700 "$KEY_DIR"
+chmod 0600 "$KEY_DIR/server.key"
+systemctl daemon-reload

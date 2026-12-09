@@ -9,9 +9,9 @@
     <div v-else class="grid grid-cols-2 grid-rows-2 my-2 gap-2 h-full grid-template-rows-custom">
         <!-- TOP -->
         <div class="border border-default rounded-md p-2 col-span-2 row-start-1 row-span-1 bg-accent">
-            <label class="mt-1 mb-2 block text-base leading-6 text-default">Available Disks</label>
+            <span class="mt-1 mb-2 block text-base leading-6 text-default">Available Disks</span>
             <div name="disk-identifier">
-                <label :for="'disk-identifier'" class="mt-1 block text-sm leading-6 text-default">
+                <label :for="fieldId + '-disk-identifier'" class="mt-1 block text-sm leading-6 text-default">
                     Disk Identifier
                     <InfoTile class="ml-1" title="Select the method to identify disks:
 - Block Device: Uses the system device name (e.g., /dev/sda).
@@ -19,7 +19,7 @@
 - Device Alias: A user-friendly alias for the device which corrosponds to the slot number the drive is plugged into.
   (set by 45Drives Tools - dalias)" />
                 </label>
-                <select :id="'disk-identifier'" v-model="selectedIdentifier" name="disk-identifier"
+                <select :id="fieldId + '-disk-identifier'" v-model="selectedIdentifier" name="disk-identifier"
                     class="text-default bg-default mt-1 block w-full input-textlike sm:text-sm sm:leading-6">
                     <option value="sd_path">Block Device</option>
                     <option value="phy_path">Hardware Path</option>
@@ -28,17 +28,18 @@
             </div>
 
             <div name="disk-selection">
-                <label :for="'disk-selection'" class="mt-1 block text-sm leading-6 text-default">
+                <div :id="fieldId + '-disk-selection-label'" class="mt-1 block text-sm leading-6 text-default">
                     Select Disks
                     <InfoTile class="ml-1" title="Select the disk(s) to be tested." />
-                </label>
-                <ul :id="'disk-selection'" role="list" class="grid grid-cols-6 grid-rows-2 gap-2"
+                </div>
+                <ul :aria-labelledby="fieldId + '-disk-selection-label'" role="list" class="grid grid-cols-6 grid-rows-2 gap-2"
                     :class="[diskSelectionError ? 'outline outline-1 outline-rose-500 dark:outline-rose-700 rounded-md' : '']">
                     <li v-for="(disk, diskIdx) in diskList" :key="diskIdx" class="my-1">
-                        <button class="flex min-w-fit w-full h-full border border-default rounded-lg py-1 px-2"
+                        <div class="flex min-w-fit w-full h-full border border-default rounded-lg py-1 px-2"
                             :class="diskCardClass(getDiskIDName(diskList, selectedIdentifier, disk.name).diskPath)">
-                            <label :for="`disk-${diskIdx}`" class="flex flex-col w-full text-sm gap-0.5">
-                                <input :id="`disk-${diskIdx}`" v-model="selectedDisks" type="checkbox"
+                            <label :for="`${fieldId}-disk-${diskIdx}`" class="flex flex-col w-full text-sm gap-0.5">
+                                <input :id="`${fieldId}-disk-${diskIdx}`" v-model="selectedDisks" type="checkbox"
+                                    :aria-label="getDiskIDName(diskList, selectedIdentifier, disk.name).diskName"
                                     :value="`${getDiskIDName(diskList, selectedIdentifier, disk.name).diskPath}`"
                                     :name="`disk-${disk.name}`"
                                     class="w-4 h-4 text-success bg-well border-default rounded focus:ring-green-500 dark:focus:ring-green-600 dark:ring-offset-gray-800 focus:ring-2" />
@@ -49,7 +50,7 @@
                                 <p class="truncate text-sm text-default" :title="disk.type">{{ disk.type }}</p>
                                 <p class="truncate text-sm text-default" :title="disk.capacity">{{ disk.capacity }}</p>
                             </label>
-                        </button>
+                        </div>
                     </li>
                 </ul>
             </div>
@@ -58,9 +59,9 @@
         <!-- BOTTOM -->
         <div name="test-options"
             class="border border-default rounded-md p-2 col-span-2 row-span-1 row-start-2 bg-accent">
-            <label class="mt-1 block text-base leading-6 text-default">Test Options</label>
+            <span class="mt-1 block text-base leading-6 text-default">Test Options</span>
             <div class="col-span-1">
-                <label :for="'test-type'" class="mt-1 block text-sm leading-6 text-default">
+                <label :for="fieldId + '-test-type'" class="mt-1 block text-sm leading-6 text-default">
                     Test Type
                     <InfoTile class="ml-1"
                         title="Select the type of S.M.A.R.T. test to run on the disk.
@@ -69,7 +70,7 @@
 - Long Test: A comprehensive test that thoroughly examines the entire disk surface and internal components, usually taking several hours.
 - Conveyance Test: Specific to ATA drives, this test checks for any damage that may have occurred during transport. It typically completes in a few minutes." />
                 </label>
-                <select :id="'test-type'" v-model="selectedTestType" name="test-type"
+                <select :id="fieldId + '-test-type'" v-model="selectedTestType" name="test-type"
                     class="text-default bg-default mt-1 block w-full input-textlike sm:text-sm sm:leading-6"
                     :class="[testTypeSelectionError ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '']">
                     <option value="">Select a Test</option>
@@ -86,7 +87,7 @@
 
 <script setup lang="ts">
 
-import { ref, Ref, onMounted, inject, watch } from 'vue';
+import { ref, Ref, onMounted, inject, watch, useId } from 'vue';
 import CustomLoadingSpinner from '../../common/CustomLoadingSpinner.vue';
 import InfoTile from '../../common/InfoTile.vue';
 import { ParameterNode, StringParameter } from '../../../models/Parameters';
@@ -98,6 +99,7 @@ interface SmartTestTaskParamsProps {
 }
 
 const props = defineProps<SmartTestTaskParamsProps>();
+const fieldId = useId();
 const loading = ref(false);
 const parameters = inject<Ref<any>>('parameters')!;
 const initialParameters = ref({});

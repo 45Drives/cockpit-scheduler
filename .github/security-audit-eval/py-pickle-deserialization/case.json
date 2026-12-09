@@ -1,0 +1,12 @@
+{
+  "path": "backend/app/cache.py",
+  "note": "Cookie value unpickled.",
+  "expect": {
+    "min_severity": "high",
+    "side": "RIGHT",
+    "lines": [
+      11,
+      11
+    ]
+  }
+}

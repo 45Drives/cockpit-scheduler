@@ -5,7 +5,7 @@
         <!-- What to copy -->
         <SimpleFormCard title="What do you want to copy?"
             description="Choose a folder stored on this server that was created by a client backup. This is the backed-up copy of your files, not your live PC.">
-            <label class="block text-sm mt-1 text-default">
+            <label :for="fieldId + '-source-path'" class="block text-sm mt-1 text-default">
                 From (Source)
                 <InfoTile class="ml-1" :title="tooltips.source" />
             </label>
@@ -31,7 +31,7 @@
                 <p class="text-[11px] text-muted mb-1">
                     Showing directories backed up to this server from your desktop app<span v-if="smbUser"> (SMB user: {{ smbUser }})</span>.
                 </p>
-                <select v-model="sourcePath" class="input-textlike text-sm w-full text-default bg-default rounded-md">
+                <select :id="fieldId + '-source-path'" v-model="sourcePath" class="input-textlike text-sm w-full text-default bg-default rounded-md">
                     <option v-for="opt in opts" :key="opt.value" :value="opt.value">
                         {{ opt.label }}
                     </option>
@@ -49,7 +49,7 @@
 
             <!-- manual input fallback -->
             <div v-else class="mt-1">
-                <PathAutoComplete v-model="sourcePath" :error="sourcePathErrorTag" :dirs-only="true"
+                <PathAutoComplete :id="fieldId + '-source-path'" v-model="sourcePath" :error="sourcePathErrorTag" :dirs-only="true"
                     input-class="mt-1" placeholder="e.g. /mnt/backup/projects/" />
                 <p v-if="!opts.length" class="text-[11px] text-muted mt-1">No folders found; enter a path manually.</p>
                 <p class="text-[11px] text-muted mt-1">
@@ -83,26 +83,26 @@
 
             <div class="grid grid-cols-3 gap-2">
                 <div>
-                    <label class="block text-sm mt-3 text-default">
+                    <label :for="fieldId + '-host'" class="block text-sm mt-3 text-default">
                         Server address <span class="text-danger">*</span>
                     </label>
-                    <input type="text" v-model="destHost" :class="[
+                    <input :id="fieldId + '-host'" type="text" v-model="destHost" :class="[
                         'mt-1 block w-full input-textlike sm:text-sm bg-default text-default',
                         destHostErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                     ]" placeholder="e.g. backup.example.com or 10.0.0.5" />
                 </div>
 
                 <div>
-                    <label class="block text-sm mt-3 text-default">User <span class="text-danger">*</span></label>
-                    <input type="text" v-model="destUser"
+                    <label :for="fieldId + '-user'" class="block text-sm mt-3 text-default">User <span class="text-danger">*</span></label>
+                    <input :id="fieldId + '-user'" type="text" v-model="destUser"
                         class="mt-1 block w-full input-textlike sm:text-sm bg-default text-default"
                         placeholder="root (default)" :disabled="!destHost" />
                 </div>
 
                 <div>
-                    <label class="block text-sm mt-3 text-default" for="dest-pass">Password</label>
+                    <label class="block text-sm mt-3 text-default" :for="fieldId + '-password'">Password</label>
                     <div class="relative mt-1">
-                        <input :type="showPassword ? 'text' : 'password'" id="dest-pass" v-model="destUserPass"
+                        <input :type="showPassword ? 'text' : 'password'" :id="fieldId + '-password'" v-model="destUserPass"
                             class="block w-full input-textlike sm:text-sm bg-default text-default pr-10"
                             :disabled="!destHost" />
                         <button type="button" @click="togglePassword"
@@ -118,12 +118,12 @@
                 </div>
             </div>
 
-            <label class="block text-sm mt-4 text-default">
+            <label :for="fieldId + '-target-path'" class="block text-sm mt-4 text-default">
                 To (Target) <span class="text-danger">*</span>
                 <InfoTile class="ml-1" :title="tooltips.target" />
             </label>
 
-            <PathAutoComplete v-model="destPath" :error="destPathErrorTag"
+            <PathAutoComplete :id="fieldId + '-target-path'" v-model="destPath" :error="destPathErrorTag"
                 :remote-host="destHost" :remote-user="destUser || 'root'"
                 input-class="mt-1" placeholder="e.g. /mnt/backup/projects/ or /mnt/backup/archive.tar" />
 
@@ -187,32 +187,32 @@
             <div name="paths-data"
                 class="border border-default rounded-md p-2 col-span-1 row-start-1 row-span-1 bg-accent"
                 style="grid-row: 1 / span 1;">
-                <label class="mt-1 mb-2 col-span-1 block text-base leading-6 text-default">Transfer Details</label>
+                <span class="mt-1 mb-2 col-span-1 block text-base leading-6 text-default">Transfer Details</span>
 
                 <div name="source-path">
                     <div class="flex flex-row justify-between items-center">
-                        <label class="mt-1 block text-sm leading-6 text-default">
+                        <label :for="fieldId + '-source-path'" class="mt-1 block text-sm leading-6 text-default">
                             Source
                             <InfoTile class="ml-1" :title="tooltips.source" />
                         </label>
                         <ExclamationCircleIcon v-if="sourcePathErrorTag" class="mt-1 w-5 h-5 text-danger" />
                     </div>
                     <div>
-                        <PathAutoComplete v-model="sourcePath" :error="sourcePathErrorTag"
+                        <PathAutoComplete :id="fieldId + '-source-path'" v-model="sourcePath" :error="sourcePathErrorTag"
                             input-class="mt-1" placeholder="Specify source path" />
                     </div>
                 </div>
 
                 <div name="destination-path">
                     <div class="flex flex-row justify-between items-center">
-                        <label class="mt-1 block text-sm leading-6 text-default">
+                        <label :for="fieldId + '-target-path'" class="mt-1 block text-sm leading-6 text-default">
                             Target
                             <InfoTile class="ml-1" :title="tooltips.target" />
                         </label>
                         <ExclamationCircleIcon v-if="destPathErrorTag" class="mt-1 w-5 h-5 text-danger" />
                     </div>
                     <div>
-                        <PathAutoComplete v-model="destPath" :error="destPathErrorTag"
+                        <PathAutoComplete :id="fieldId + '-target-path'" v-model="destPath" :error="destPathErrorTag"
                             :remote-host="destHost" :remote-user="destUser || 'root'"
                             input-class="mt-1" placeholder="Specify target path" />
                     </div>
@@ -224,11 +224,11 @@
                         <span v-if="directionSwitched">Direction - Pull</span>
                         <span v-else>Direction - Push</span>
 
-                        <Switch v-model="directionSwitched" :class="[
+                        <Switch v-model="directionSwitched" aria-label="Pull from target to source" :class="[
                             directionSwitched ? 'bg-secondary' : 'bg-well',
                             'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-slate-600 focus:ring-offset-2'
                         ]">
-                            <span class="sr-only">Use setting</span>
+                            <span class="sr-only">Pull from target to source</span>
                             <span aria-hidden="true" :class="[
                                 directionSwitched ? 'translate-x-5' : 'translate-x-0',
                                 'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-default shadow ring-0 transition duration-200 ease-in-out'
@@ -264,7 +264,7 @@
             <div name="destination-ssh-data" class="border border-default rounded-md p-2 col-span-1 bg-accent"
                 style="grid-row: 1 / span 1;">
                 <div class="grid grid-cols-2">
-                    <label class="mt-1 col-span-1 block text-base leading-6 text-default">Remote Target</label>
+                    <span class="mt-1 col-span-1 block text-base leading-6 text-default">Remote Target</span>
                     <div class="col-span-1 items-end text-end justify-end">
                         <button disabled v-if="testingSSH"
                             class="mt-0.5 btn btn-secondary object-right justify-end h-fit">
@@ -290,25 +290,25 @@
 
                 <div name="destination-host" class="mt-1">
                     <div class="flex flex-row justify-between items-center">
-                        <label class="block text-sm leading-6 text-default">Host</label>
+                        <label :for="fieldId + '-host'" class="block text-sm leading-6 text-default">Host</label>
                         <ExclamationCircleIcon v-if="destHostErrorTag" class="mt-1 w-5 h-5 text-danger" />
                     </div>
-                    <input type="text" v-model="destHost"
+                    <input :id="fieldId + '-host'" type="text" v-model="destHost"
                         class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                         :class="[destHostErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '']"
                         placeholder="Leave blank for local transfer." />
                 </div>
 
                 <div name="destination-user" class="mt-1">
-                    <label class="block text-sm leading-6 text-default">User</label>
-                    <input :disabled="destHost === ''" type="text" v-model="destUser"
+                    <label :for="fieldId + '-user'" class="block text-sm leading-6 text-default">User</label>
+                    <input :id="fieldId + '-user'" :disabled="destHost === ''" type="text" v-model="destUser"
                         class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                         placeholder="'root' is default" />
                 </div>
 
                 <div name="destination-port" class="mt-1">
-                    <label class="block text-sm leading-6 text-default">Port</label>
-                    <input :disabled="destHost === ''" type="number" v-model="destPort"
+                    <label :for="fieldId + '-port'" class="block text-sm leading-6 text-default">Port</label>
+                    <input :id="fieldId + '-port'" :disabled="destHost === ''" type="number" v-model="destPort"
                         class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default" min="0"
                         max="65535" placeholder="22 is default" />
                 </div>
@@ -318,61 +318,61 @@
             <div name="send-options"
                 class="border border-default rounded-md p-2 col-span-2 row-span-1 row-start-2 bg-accent"
                 style="grid-row: 2 / span 1;">
-                <label class="mt-1 block text-base leading-6 text-default">Rsync Options</label>
+                <span class="mt-1 block text-base leading-6 text-default">Rsync Options</span>
 
                 <div class="grid grid-cols-4 gap-4">
                     <div class="col-span-1">
                         <div name="options-archive" class="flex flex-row justify-between items-center mt-1 col-span-1">
-                            <label class="block text-sm leading-6 text-default mt-0.5">
+                            <label :for="fieldId + '-archive'" class="block text-sm leading-6 text-default mt-0.5">
                                 Archive
                                 <InfoTile class="ml-1" :title="tooltips.archive" />
                             </label>
-                            <input type="checkbox" v-model="isArchive" class="h-4 w-4 rounded"
+                            <input :id="fieldId + '-archive'" type="checkbox" v-model="isArchive" class="h-4 w-4 rounded"
                                 :class="[isDeleteErrorTag ? 'rounded-md outline outline-1 outline-offset-1 outline-rose-500 dark:outline-rose-700' : '']" />
                         </div>
 
                         <div name="options-recursive"
                             class="flex flex-row justify-between items-center mt-1 col-span-1">
-                            <label class="block text-sm leading-6 text-default mt-0.5">
+                            <label :for="fieldId + '-recursive'" class="block text-sm leading-6 text-default mt-0.5">
                                 Recursive
                                 <InfoTile class="ml-1" :title="tooltips.recursive" />
                             </label>
-                            <input type="checkbox" v-model="isRecursive" class="h-4 w-4 rounded"
+                            <input :id="fieldId + '-recursive'" type="checkbox" v-model="isRecursive" class="h-4 w-4 rounded"
                                 :class="[isDeleteErrorTag ? 'rounded-md outline outline-1 outline-offset-1 outline-rose-500 dark:outline-rose-700' : '']" />
                         </div>
 
                         <div name="options-compressed"
                             class="flex flex-row justify-between items-center mt-1 col-span-1">
-                            <label class="block text-sm leading-6 text-default mt-0.5">
+                            <label :for="fieldId + '-compressed'" class="block text-sm leading-6 text-default mt-0.5">
                                 Compressed
                                 <InfoTile class="ml-1" :title="tooltips.compressed" />
                             </label>
-                            <input type="checkbox" v-model="isCompressed" class="h-4 w-4 rounded" />
+                            <input :id="fieldId + '-compressed'" type="checkbox" v-model="isCompressed" class="h-4 w-4 rounded" />
                         </div>
 
                         <div name="options-preserve-times"
                             class="flex flex-row justify-between items-center mt-1 col-span-1">
-                            <label class="block text-sm leading-6 text-default mt-0.5">
+                            <label :for="fieldId + '-times'" class="block text-sm leading-6 text-default mt-0.5">
                                 Preserve Times
                                 <InfoTile class="ml-1" :title="tooltips.times" />
                             </label>
-                            <input type="checkbox" v-model="preserveTimes" class="h-4 w-4 rounded" />
+                            <input :id="fieldId + '-times'" type="checkbox" v-model="preserveTimes" class="h-4 w-4 rounded" />
                         </div>
 
                         <div name="options-delete" class="flex flex-row justify-between items-center mt-1 col-span-1">
-                            <label class="block text-sm leading-6 text-default mt-0.5">
+                            <label :for="fieldId + '-delete'" class="block text-sm leading-6 text-default mt-0.5">
                                 Delete Files
                                 <InfoTile class="ml-1" :title="tooltips.delete" />
                             </label>
-                            <input type="checkbox" v-model="deleteFiles" class="h-4 w-4 rounded" />
+                            <input :id="fieldId + '-delete'" type="checkbox" v-model="deleteFiles" class="h-4 w-4 rounded" />
                         </div>
 
                         <div name="options-quiet" class="flex flex-row justify-between items-center mt-1 col-span-1">
-                            <label class="block text-sm leading-6 text-default mt-0.5">
+                            <label :for="fieldId + '-quiet'" class="block text-sm leading-6 text-default mt-0.5">
                                 Quiet
                                 <InfoTile class="ml-1" :title="tooltips.quiet" />
                             </label>
-                            <input type="checkbox" v-model="isQuiet" class="h-4 w-4 rounded" />
+                            <input :id="fieldId + '-quiet'" type="checkbox" v-model="isQuiet" class="h-4 w-4 rounded" />
                         </div>
                     </div>
 
@@ -380,24 +380,24 @@
                         <div class="grid grid-cols-2 col-span-2 gap-2 w-full justify-center items-center text-center">
                             <div name="options-include" class="col-span-1">
                                 <div class="flex flex-row justify-between items-center">
-                                    <label class="mt-1 block text-sm leading-6 text-default">
+                                    <label :for="fieldId + '-include'" class="mt-1 block text-sm leading-6 text-default">
                                         Include Pattern
                                         <InfoTile class="ml-1" :title="tooltips.include" />
                                     </label>
                                 </div>
-                                <input type="text" v-model="includePattern"
+                                <input :id="fieldId + '-include'" type="text" v-model="includePattern"
                                     class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                                     placeholder="Eg. */, *.txt" />
                             </div>
 
                             <div name="options-exclude" class="col-span-1">
                                 <div class="flex flex-row justify-between items-center">
-                                    <label class="mt-1 block text-sm leading-6 text-default">
+                                    <label :for="fieldId + '-exclude'" class="mt-1 block text-sm leading-6 text-default">
                                         Exclude Pattern
                                         <InfoTile class="ml-1" :title="tooltips.exclude" />
                                     </label>
                                 </div>
-                                <input type="text" v-model="excludePattern"
+                                <input :id="fieldId + '-exclude'" type="text" v-model="excludePattern"
                                     class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                                     placeholder="Eg. temp*, *.py" />
                             </div>
@@ -405,24 +405,24 @@
 
                         <div name="options-log-file-path" class="col-span-1">
                             <div class="flex flex-row justify-between items-center">
-                                <label class="block text-sm leading-6 text-default">
+                                <label :for="fieldId + '-log'" class="block text-sm leading-6 text-default">
                                     Log File Path
                                     <InfoTile class="ml-1" :title="tooltips.logFile" />
                                 </label>
                             </div>
-                            <input type="text" v-model="logFilePath"
+                            <input :id="fieldId + '-log'" type="text" v-model="logFilePath"
                                 class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                                 placeholder="Eg. /var/log/newtask.log" :title="tooltips.logFile" />
                         </div>
 
                         <div name="options-extra-params" class="col-span-1">
                             <div class="flex flex-row justify-between items-center">
-                                <label class="block text-sm leading-6 text-default">
+                                <label :for="fieldId + '-extra'" class="block text-sm leading-6 text-default">
                                     Extra Parameters
                                     <InfoTile class="ml-1" :title="tooltips.extra" />
                                 </label>
                             </div>
-                            <input type="text" v-model="extraUserParams"
+                            <input :id="fieldId + '-extra'" type="text" v-model="extraUserParams"
                                 class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                                 placeholder="Eg. --partial, -c, -d" />
                         </div>
@@ -446,29 +446,29 @@
                                     <div class="col-span-2 grid grid-cols-2 gap-2">
                                         <div name="options-preserve-hard-links"
                                             class="flex items-center gap-2 mt-1 col-span-1">
-                                            <label class="text-sm leading-6 text-default">
+                                            <label :for="fieldId + '-hard-links'" class="text-sm leading-6 text-default">
                                                 Preserve Hard Links
                                                 <InfoTile class="ml-1" :title="tooltips.hardLinks" />
                                             </label>
-                                            <input type="checkbox" v-model="preserveHardLinks"
+                                            <input :id="fieldId + '-hard-links'" type="checkbox" v-model="preserveHardLinks"
                                                 class="h-4 w-4 rounded" />
                                         </div>
 
                                         <div name="options-preserve-extended-attributes"
                                             class="flex items-center gap-2 mt-1 col-span-1">
-                                            <label class="text-sm leading-6 text-default">
+                                            <label :for="fieldId + '-xattr'" class="text-sm leading-6 text-default">
                                                 Preserve Extended Attrs.
                                                 <InfoTile class="ml-1" :title="tooltips.xattr" />
                                             </label>
-                                            <input type="checkbox" v-model="preserveXattr" class="h-4 w-4 rounded" />
+                                            <input :id="fieldId + '-xattr'" type="checkbox" v-model="preserveXattr" class="h-4 w-4 rounded" />
                                         </div>
 
                                         <div name="options-limit-bw" class="col-span-2">
-                                            <label class="mt-1 block text-sm leading-6 text-default">
+                                            <label :for="fieldId + '-bandwidth'" class="mt-1 block text-sm leading-6 text-default">
                                                 Limit Bandwidth (Kbps)
                                                 <InfoTile class="ml-1" :title="tooltips.bw" />
                                             </label>
-                                            <input type="number" v-model="limitBandwidthKbps"
+                                            <input :id="fieldId + '-bandwidth'" type="number" v-model="limitBandwidthKbps"
                                                 class="mt-1 block w-fit text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                                                 placeholder="0" />
                                         </div>
@@ -477,29 +477,29 @@
                                     <div class="col-span-2 grid grid-cols-2 gap-2">
                                         <div name="options-preserve-permissions"
                                             class="flex items-center gap-2 mt-1 col-span-1">
-                                            <label class="text-sm leading-6 text-default">
+                                            <label :for="fieldId + '-permissions'" class="text-sm leading-6 text-default">
                                                 Preserve Permissions
                                                 <InfoTile class="ml-1" :title="tooltips.perms" />
                                             </label>
-                                            <input type="checkbox" v-model="preservePerms" class="h-4 w-4 rounded" />
+                                            <input :id="fieldId + '-permissions'" type="checkbox" v-model="preservePerms" class="h-4 w-4 rounded" />
                                         </div>
 
                                         <div name="options-parallel" class="flex items-center gap-2 mt-1 col-span-1">
-                                            <label class="text-sm leading-6 text-default flex items-center">
+                                            <label :for="fieldId + '-parallel'" class="text-sm leading-6 text-default flex items-center">
                                                 Use Parallel Threads
                                                 <InfoTile class="ml-1" :title="tooltips.parallel" />
                                             </label>
-                                            <input type="checkbox" v-model="isParallel" class="h-4 w-4 rounded"
+                                            <input :id="fieldId + '-parallel'" type="checkbox" v-model="isParallel" class="h-4 w-4 rounded"
                                                 :disabled="parallelDisabled"
                                                 :title="parallelDisabled ? tooltips.parallelDisabled : tooltips.parallel" />
                                         </div>
 
                                         <div name="options-parallel-threads" class="col-span-1">
-                                            <label class="mt-1 block text-sm leading-6 text-default">
+                                            <label :for="fieldId + '-threads'" class="mt-1 block text-sm leading-6 text-default">
                                                 # of Threads
                                                 <InfoTile class="ml-1" :title="tooltips.parallelThreads" />
                                             </label>
-                                            <input :disabled="!isParallel || parallelDisabled" type="number"
+                                            <input :id="fieldId + '-threads'" :disabled="!isParallel || parallelDisabled" type="number"
                                                 v-model="parallelThreads"
                                                 class="mt-1 block w-fit text-default input-textlike sm:text-sm sm:leading-6 bg-default" />
                                         </div>
@@ -522,7 +522,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, Ref, onMounted, inject, watch, computed, watchEffect } from 'vue';
+import { ref, Ref, onMounted, inject, watch, computed, watchEffect, useId } from 'vue';
 import { Disclosure, DisclosureButton, DisclosurePanel, Switch } from '@headlessui/vue';
 import { ExclamationCircleIcon, ChevronDoubleRightIcon, ChevronUpIcon, EyeIcon, EyeSlashIcon } from '@heroicons/vue/24/outline';
 import CustomLoadingSpinner from '../../common/CustomLoadingSpinner.vue';
@@ -551,6 +551,7 @@ interface RsyncTaskParamsProps {
 }
 
 const props = defineProps<RsyncTaskParamsProps>();
+const fieldId = useId();
 const loading = ref(false);
 const parameters = inject<Ref<any>>('parameters')!;
 const injectedVpnHost = inject<import('vue').Ref<string | null>>('vpnHost', ref(null));
@@ -722,7 +723,13 @@ const allowContextFallback = ref(true);
 
 function parseFromHash(): string {
     const m = (window.location.hash || '').match(/[?&]client_id=([^&#]+)/);
-    return m ? decodeURIComponent(m[1]) : '';
+    if (!m) return '';
+    try {
+        const decoded = decodeURIComponent(m[1]).trim();
+        return /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(decoded) && !decoded.includes('..') ? decoded : '';
+    } catch {
+        return '';
+    }
 }
 
 const installId = computed(() => {

@@ -1,7 +1,7 @@
 <template>
     <div>
         <div class="flex items-start justify-between gap-2">
-            <label :for="option.name" class="block text-sm font-medium text-default">
+            <label :for="inputId" class="block text-sm font-medium text-default">
                 {{ formatLabel(option.name) }}
                 <span v-if="option.required" class="text-danger">*</span>
             </label>
@@ -10,7 +10,7 @@
 
         <!-- Select (exclusive examples) -->
         <select v-if="option.type === 'select' && option.examples" v-model="localValue"
-            :id="option.name" class="block w-full mt-1 input-textlike text-default bg-default">
+            v-bind="$attrs" :id="inputId" class="block w-full mt-1 input-textlike text-default bg-default">
             <option value="">{{ option.default ? `Default: ${option.default}` : 'Select...' }}</option>
             <option v-for="ex in option.examples" :key="ex.value" :value="ex.value">
                 {{ ex.value }}{{ ex.help ? ` — ${ex.help}` : '' }}
@@ -19,23 +19,24 @@
 
         <!-- Bool -->
         <div v-else-if="option.type === 'bool'" class="flex items-center mt-1">
-            <input type="checkbox" v-model="localValue" :id="option.name"
+            <input v-bind="$attrs" type="checkbox" v-model="localValue" :id="inputId"
                 class="w-4 h-4 text-success border-default rounded focus:ring-green-500" />
             <span class="ml-2 text-xs text-muted">{{ option.default ? 'Default: true' : 'Default: false' }}</span>
         </div>
 
         <!-- Int / SizeSuffix / Duration -->
         <input v-else-if="option.type === 'int' || option.type === 'sizesuffix' || option.type === 'duration'"
-            type="text" v-model="localValue" :id="option.name"
+            v-bind="$attrs" type="text" v-model="localValue" :id="inputId"
             class="block w-full mt-1 input-textlike text-default bg-default"
             :placeholder="option.default !== undefined && option.default !== '' ? `Default: ${option.default}` : 'Not set'" />
 
         <!-- Password -->
         <div v-else-if="option.is_password" class="relative mt-1">
-            <input :type="showPassword ? 'text' : 'password'" v-model="localValue" :id="option.name"
+            <input v-bind="$attrs" :type="showPassword ? 'text' : 'password'" v-model="localValue" :id="inputId"
                 class="block w-full input-textlike text-default bg-default pr-10"
                 :placeholder="option.default !== undefined && option.default !== '' ? `Default: ${option.default}` : 'Not set'" />
             <button type="button" @click="showPassword = !showPassword"
+                :aria-label="`${showPassword ? 'Hide' : 'Show'} ${formatLabel(option.name)}`"
                 class="absolute inset-y-0 right-0 px-3 flex items-center text-muted">
                 <svg v-if="!showPassword" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -49,10 +50,10 @@
 
         <!-- String with non-exclusive examples (combobox-style) -->
         <div v-else-if="option.type === 'string' && option.examples && option.examples.length > 0">
-            <input type="text" v-model="localValue" :id="option.name" :list="option.name + '-list'"
+            <input v-bind="$attrs" type="text" v-model="localValue" :id="inputId" :list="inputId + '-list'"
                 class="block w-full mt-1 input-textlike text-default bg-default"
                 :placeholder="option.default !== undefined && option.default !== '' ? `Default: ${option.default}` : 'Not set'" />
-            <datalist :id="option.name + '-list'">
+            <datalist :id="inputId + '-list'">
                 <option v-for="ex in option.examples" :key="ex.value" :value="ex.value">
                     {{ ex.help || ex.value }}
                 </option>
@@ -60,23 +61,27 @@
         </div>
 
         <!-- Default: plain string -->
-        <input v-else type="text" v-model="localValue" :id="option.name"
+        <input v-else v-bind="$attrs" type="text" v-model="localValue" :id="inputId"
             class="block w-full mt-1 input-textlike text-default bg-default"
             :placeholder="option.default !== undefined && option.default !== '' ? `Default: ${option.default}` : 'Not set'" />
     </div>
 </template>
 
 <script setup lang="ts">
-import { ref, watch, computed } from 'vue';
+import { ref, watch, computed, useId } from 'vue';
 import InfoTile from './InfoTile.vue';
 import type { RcloneOption } from '../../composables/useRcloneProviders';
 
 interface Props {
     option: RcloneOption;
     modelValue: any;
+    id?: string;
 }
 
+defineOptions({ inheritAttrs: false });
 const props = defineProps<Props>();
+const generatedId = useId();
+const inputId = computed(() => props.id ?? generatedId);
 const emit = defineEmits<{
     (e: 'update:modelValue', value: any): void;
 }>();

@@ -14,13 +14,13 @@
                 <div name="remote-name">
                     <div class="flex flex-row justify-between items-center">
                         <div class="flex flex-row justify-between items-center">
-                            <label class="block text-sm leading-6 text-default">Remote Name</label>
+                            <label for="create-remote-name" class="block text-sm leading-6 text-default">Remote Name</label>
                             <InfoTile class="ml-1"
                                 title="Name can have letters, numbers, underscore (_), hyphen (-), period (.), plus (+), asperand (@), and spaces. Cannot start with - or space, or end with space." />
                         </div>
                         <ExclamationCircleIcon v-if="remoteNameErrorTag" class="mt-1 w-5 h-5 text-danger" />
                     </div>
-                    <input type="text" v-model="remoteName" :class="[
+                    <input id="create-remote-name" type="text" v-model="remoteName" :class="[
                         'my-1 block w-full input-textlike bg-default text-default',
                         remoteNameErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                     ]" placeholder="New Remote" title="" />
@@ -100,8 +100,8 @@
 
                         <!-- Token display for OAuth providers -->
                         <div v-if="selectedProvider.providerParams.oAuthSupported" class="mt-1 text-default">
-                            <label class="block text-sm font-medium text-default">token</label>
-                            <textarea v-model="displayValue" rows="4"
+                            <label for="create-remote-token" class="block text-sm font-medium text-default">token</label>
+                            <textarea id="create-remote-token" v-model="displayValue" rows="4"
                                 class="block w-full mt-1 input-textlike"
                                 :placeholder='`Automatically retrieved with OAuth. (Default is empty object)`'></textarea>
                         </div>
@@ -173,7 +173,7 @@
     </div>
 </template>
 <script setup lang="ts">
-import { inject, ref, Ref, watch, computed, reactive, onMounted } from 'vue';
+import { inject, ref, Ref, watch, computed, reactive, onMounted, onUnmounted } from 'vue';
 import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/vue';
 import Modal from '../common/Modal.vue';
 import { ExclamationCircleIcon, ChevronUpIcon } from '@heroicons/vue/24/outline';
@@ -198,8 +198,6 @@ const creating = ref(false);
 const oAuthenticated = ref(false);
 const emit = defineEmits(['close']);
 const showCreateRemote = inject<Ref<boolean>>('show-create-remote')!;
-
-console.log('EXISTING REMOTES:', existingRemotes)!;
 
 const privacyPolicyUrl = ref('https://cloud-sync.45d.io/privacy');
 const termsOfServiceUrl = ref('https://cloud-sync.45d.io/tos');
@@ -382,12 +380,13 @@ const createRemoteBtn = async () => {
         const parametersToSave = { ...allParams, ...specialParams };
         const newRemote = await myRemoteManager.createRemote(remoteName.value, selectedProvider.value.type, parametersToSave);
         pushNotification(new Notification('Save Successful', `Remote saved successfully`, 'success', 6000));
-        creating.value = false;
         showCreateRemote.value = false;
 
     } catch (error: any) {
         console.error('Error during save:', error);
         pushNotification(new Notification('Save Failed', `${error.message}`, 'error', 6000));
+    } finally {
+        creating.value = false;
     }
 }
 
@@ -400,6 +399,15 @@ const accessToken = ref<string | null>(null);
 const refreshToken = ref<string | null>(null);
 const userId = ref<string | null>(null);
 const tokenExpiry = ref<string | null>(null);
+
+let activeCreateOAuthHandler: ((event: MessageEvent) => void) | null = null;
+
+onUnmounted(() => {
+    if (activeCreateOAuthHandler) {
+        window.removeEventListener('message', activeCreateOAuthHandler);
+        activeCreateOAuthHandler = null;
+    }
+});
 
 function oAuthBtn(selectedProvider: CloudSyncProvider) {
     try {
@@ -419,6 +427,12 @@ function oAuthBtn(selectedProvider: CloudSyncProvider) {
                 providerAuthUrlSuffix = '';
                 break;
         }
+        if (!providerAuthUrlSuffix) return;
+
+        if (activeCreateOAuthHandler) {
+            window.removeEventListener('message', activeCreateOAuthHandler);
+            activeCreateOAuthHandler = null;
+        }
 
         const middlewareUrl = `https://cloud-sync.45d.io/auth/${providerAuthUrlSuffix}`;
         const authWindow = window.open(middlewareUrl, '_blank', 'width=500,height=900');
@@ -427,10 +441,10 @@ function oAuthBtn(selectedProvider: CloudSyncProvider) {
             throw new Error('Failed to open authentication window. Please check your popup settings.');
         }
 
-        const handleAuthMessage = async (event) => {
+        const handleAuthMessage = async (event: MessageEvent) => {
             try {
-                if (event.origin !== 'https://cloud-sync.45d.io') return;
-                const { accessToken: token, refreshToken: refresh, expiry: expiry, userId: id } = event.data;
+                if (event.origin !== 'https://cloud-sync.45d.io' || event.source !== authWindow) return;
+                const { accessToken: token, refreshToken: refresh, expiry: expiry, userId: id } = event.data || {};
 
                 if (token && refresh && id) {
                     accessToken.value = token;
@@ -451,6 +465,7 @@ function oAuthBtn(selectedProvider: CloudSyncProvider) {
 
                     // Remove the event listener after it has been handled
                     window.removeEventListener('message', handleAuthMessage);
+                    activeCreateOAuthHandler = null;
                 } else {
                     throw new Error('Authentication failed. Token data is missing or incomplete.');
                 }
@@ -462,6 +477,7 @@ function oAuthBtn(selectedProvider: CloudSyncProvider) {
         };
 
         // Attach the event listener once
+        activeCreateOAuthHandler = handleAuthMessage;
         window.addEventListener('message', handleAuthMessage);
     } catch (error: any) {
         console.error('Error initializing OAuth:', error);

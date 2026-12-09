@@ -1,14 +1,14 @@
 {
   "drive": {
     "client_id": "YOUR_GOOGLE_CLIENT_ID",
-    "client_secret": "YOUR_GOOGLE_CLIENT_SECRET"
+    "token_url": "https://cloud-sync.45d.io/oauth/token/drive"
   },
   "google cloud storage": {
     "client_id": "YOUR_GOOGLE_CLIENT_ID",
-    "client_secret": "YOUR_GOOGLE_CLIENT_SECRET"
+    "token_url": "https://cloud-sync.45d.io/oauth/token/cloud"
   },
   "dropbox": {
     "client_id": "YOUR_DROPBOX_CLIENT_ID",
-    "client_secret": "YOUR_DROPBOX_CLIENT_SECRET"
+    "token_url": "https://cloud-sync.45d.io/oauth/token/dropbox"
   }
 }

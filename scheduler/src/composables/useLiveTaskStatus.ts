@@ -140,7 +140,7 @@ export function useLiveTaskStatus(
             nextRunMap.value[id] = Number(meta?.nextRunMs) || 0;
 
             // derive a better default status based on schedule.enabled
-            let schedulerStatusText: string | undefined = meta?.statusText;
+            let schedulerStatusText: string = meta?.statusText ?? '';
             const isFallbackStatus = !schedulerStatusText || schedulerStatusText === '—' || schedulerStatusText === '-';
             if (isFallbackStatus) {
                 const enabled = !!t?.schedule?.enabled;
@@ -871,6 +871,10 @@ export function taskStatusBadgeClass(status?: string) {
     // Inactive / disabled
     if (s.includes('inactive') || s.includes('disabled')) {
         return `${base} bg-amber-100 text-warning dark:bg-amber-900/40`;
+    }
+
+    if (s.includes('active') && s.includes('pending')) {
+        return `${base} bg-emerald-100 text-emerald-800 dark:text-green-500 dark:bg-emerald-900/40`;
     }
 
     // Active / running / completed

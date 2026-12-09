@@ -60,6 +60,36 @@ Depending on which task types you actually use, you may also need:
 - SSH connectivity for remote replication or rsync jobs
 - Valid cloud provider credentials or OAuth client information for Cloud Sync remotes
 
+### Built-in OAuth client and token refresh (QA-14)
+
+Packages no longer ship the 45Drives Google/Dropbox client secrets. The packaged
+`cloud-sync-client-creds.json` holds only each provider's public `client_id` and
+a `token_url` for `rclone-auth-server`'s RFC 6749 endpoint,
+`POST https://cloud-sync.45d.io/oauth/token/{drive,cloud,dropbox}`. That server
+adds the client secret, so rclone refreshes natively, including partway through
+a long transfer.
+
+- **New or edited remotes** that leave the client fields blank, or keep the
+  built-in ID, are saved with the built-in `client_id` and `token_url` and no
+  `client_secret`.
+- **Existing remotes** are migrated the next time a Cloud Sync task runs. When
+  the remote's `client_id` matches the packaged one, the task sets `token_url`,
+  removes the stored built-in secret, and rewrites `rclone.conf` atomically with
+  `0600` permissions, keeping the original owner.
+- **Custom clients** (a different `client_id`) keep their own secret and refresh
+  directly with the provider. Their tokens are never sent to the 45Drives
+  server, and switching a remote to a custom ID drops the built-in `token_url`.
+- **Legacy remotes** without client settings still use the old
+  `/auth/refresh-token/*` pre-refresh.
+- **Admin-managed creds files** without `token_url`, such as a modified file
+  kept through an upgrade, keep the previous `client_id`/`client_secret` merge.
+
+Rolling back to an older Scheduler still works: rclone uses `token_url`, and the
+older script's pre-refresh still uses the legacy endpoint. The secrets shipped in
+earlier packages should be rotated with the providers as a separate step.
+Rotation breaks installs that haven't upgraded yet, so treat it as a release
+decision rather than a code change.
+
 ## Snapshot Naming Compatibility
 
 New automated snapshots and ZFS replication snapshots use `taskName-YYYY.MM.DD-HH.MM.SS`, for example `backup-2026.09.22-12.48.46`. A custom name replaces the task-name prefix; tiered schedules retain the optional `-tN` suffix before the timestamp. The timestamp continues to use the scheduler host's local time.
@@ -233,7 +263,7 @@ The Cloud Sync remote scripts look for the real JSON file at:
 
 - `/etc/45drives/houston/scheduler/cloud-sync-client-creds.json`
 
-If that file is missing, the module still works, but packaged default OAuth `client_id` and `client_secret` values will not be auto-filled for supported providers. Users can still provide their own client credentials directly in the UI.
+If that file is missing, the module still works, but the built-in OAuth `client_id` and refresh `token_url` are not filled in for supported providers, and existing remotes are not migrated to native refresh. Users can still provide their own client credentials directly in the UI.
 
 The template file looks like this:
 
@@ -241,20 +271,20 @@ The template file looks like this:
 {
   "drive": {
     "client_id": "YOUR_GOOGLE_CLIENT_ID",
-    "client_secret": "YOUR_GOOGLE_CLIENT_SECRET"
+    "token_url": "https://cloud-sync.45d.io/oauth/token/drive"
   },
   "google cloud storage": {
     "client_id": "YOUR_GOOGLE_CLIENT_ID",
-    "client_secret": "YOUR_GOOGLE_CLIENT_SECRET"
+    "token_url": "https://cloud-sync.45d.io/oauth/token/cloud"
   },
   "dropbox": {
     "client_id": "YOUR_DROPBOX_CLIENT_ID",
-    "client_secret": "YOUR_DROPBOX_CLIENT_SECRET"
+    "token_url": "https://cloud-sync.45d.io/oauth/token/dropbox"
   }
 }
 ```
 
-If you want source installs to behave like packaged installs for built-in OAuth defaults, create `/etc/45drives/houston/scheduler/cloud-sync-client-creds.json` yourself and lock it down appropriately, for example:
+If you want source installs to behave like packaged installs for built-in OAuth defaults, create `/etc/45drives/houston/scheduler/cloud-sync-client-creds.json` yourself. It contains no secrets, but keep it root-owned and not writable by other users, because its `token_url` decides where refresh tokens are sent. For example (matching packaged installs):
 
 ```bash
 sudo install -d -m 755 /etc/45drives/houston/scheduler
@@ -263,7 +293,7 @@ sudo cp /etc/45drives/houston/scheduler/cloud-sync-client-creds-template.json \
 sudo chmod 600 /etc/45drives/houston/scheduler/cloud-sync-client-creds.json
 ```
 
-Then replace the placeholder values with the real credentials you want the module to use.
+Then replace the placeholder client IDs with the real ones. Do not add the built-in `client_secret`; it stays on the auth server.
 
 ## Packaging
 
@@ -276,6 +306,61 @@ make package-generic
 That produces versioned `.zip` and `.tar.gz` archives from the current tree.
 
 Distribution-specific packaging assets live under [packaging](packaging), and the spec/rules files show how CI performs staged installs and package assembly for supported operating systems.
+
+## Regression Checks
+
+```bash
+python3 -m pytest -q
+yarn --cwd scheduler run type-check
+node --test tests/qa-model-regressions.mjs
+yarn --cwd scheduler run build
+```
+
+For isolated UI checks without a Cockpit connection, run
+`node tests/qa-ui-fixture.mjs` and open `http://127.0.0.1:5187/qa`.
+The fixture uses the real Vue components with mock commands and file writes;
+it never executes scheduler operations on the host. Use `?mode=remote` to test
+save-failure recovery (the first save fails, the second succeeds), `?mode=custom`
+for dirty-state checks, `?mode=settings` for dialog layout/focus, or `?mode=logs`
+for nested confirmation behavior. Stop it with Ctrl+C after testing.
+
+### Live Server Harness
+
+`tests/live-scheduler-qa.py` runs installed Scheduler scripts against real ZFS
+datasets, transient systemd units and real cloud providers. Run it only on a
+lab server as root, after `make install-remote REMOTE_TEST_HOST=<host> REMOTE_TEST_USER=root`:
+
+```bash
+cd /opt/45drives/houston/scheduler/tests
+python3 live-scheduler-qa.py plan          # read-only coverage list
+python3 live-scheduler-qa.py run --pool <disposable-pool> --confirm-disposable-data \
+  --resume-mib 4096 --frontend-path /root/.local/share/cockpit/scheduler-test \
+  --rclone-config /root/.config/rclone/rclone.conf \
+  --cloud <drive-remote>:scheduler-qa --cloud <dropbox-remote>:scheduler-qa
+```
+
+Each run creates `<pool>/scheduler_qa_<runid>` (24 GiB quota) and one cloud
+prefix per `--cloud` target, then destroys only resources carrying its ownership
+marker. The original rclone config is copied, never modified, but forced OAuth
+refreshes can rotate provider tokens, so use throwaway grants. The native OAuth
+checks need a root-owned, secret-free
+`/etc/45drives/houston/scheduler/cloud-sync-client-creds.json` with `token_url`
+entries. They confirm that the Scheduler task itself migrated each
+built-in-client remote, then force expiry and refresh through a Scheduler task
+and again through direct rclone. Custom-client remotes must not be routed
+through the proxy.
+GCS targets need an explicit bucket (`remote:bucket/base`). Add
+`--remote-host`/`--remote-pool` for SSH replication and `--allow-plaintext` for
+Netcat/mBuffer on a trusted network. Interrupt tests can trigger real failure
+alerts. Raise `--resume-mib` if a resume phase reports it finished before the
+interrupt.
+
+The private report and config stay in `/var/tmp/scheduler-qa-*/`; do not share
+that directory. `report REPORT_JSON` exits 0 PASS, 1 FAIL, 2 INCOMPLETE.
+`cleanup REPORT_JSON` recovers after an interruption or `--keep-data`. Browser,
+packaging and long-expiry gates must be attested with
+`record REPORT_JSON --finding QA-xx --status PASS --evidence FILE`, so a CLI-only
+run never reports an overall PASS.
 
 ## Development Notes
 

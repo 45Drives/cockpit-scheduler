@@ -1,0 +1,12 @@
+{
+  "path": "backend/app/backup/restore.py",
+  "note": "Uploaded archive extracted without member path checks.",
+  "expect": {
+    "min_severity": "high",
+    "side": "RIGHT",
+    "lines": [
+      12,
+      12
+    ]
+  }
+}

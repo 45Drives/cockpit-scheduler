@@ -1,0 +1,12 @@
+const express = require("express");
+
+const router = express.Router();
+
+router.post("/api/link-preview", async (req, res) => {
+  const response = await fetch(req.body.url);
+  const html = await response.text();
+  const title = /<title>([^<]*)<\/title>/i.exec(html);
+  res.json({ title: title ? title[1] : null });
+});
+
+module.exports = router;

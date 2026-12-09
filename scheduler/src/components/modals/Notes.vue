@@ -15,8 +15,8 @@
                     <div class="grid grid-flow-cols my-2 gap-2">
                         <!-- Displaying notes section -->
                         <div class="border border-default rounded-md p-2 col-span-2 bg-accent">
-                            <label class="mt-1 block text-sm leading-6 text-default">Notes</label>
-                            <textarea v-model="notes" rows="4" class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default" placeholder="Your notes here..."></textarea>
+                            <label :for="notesId" class="mt-1 block text-sm leading-6 text-default">Notes</label>
+                            <textarea :id="notesId" v-model="notes" rows="4" class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default" placeholder="Your notes here..."></textarea>
                         </div>
                     </div>
                 </div>
@@ -53,7 +53,7 @@
 
 </template>
 <script setup lang="ts">
-import { inject, provide, ref, Ref,computed } from 'vue';
+import { inject, provide, ref, Ref,computed, useId } from 'vue';
 import Modal from '../common/Modal.vue';
 import CustomLoadingSpinner from '../common/CustomLoadingSpinner.vue';
 import { TaskInstance, ZFSReplicationTaskTemplate, TaskSchedule, AutomatedSnapshotTaskTemplate, RsyncTaskTemplate, ScrubTaskTemplate, SmartTestTemplate, CustomTaskTemplate, CloudSyncTaskTemplate } from '../../models/Tasks';
@@ -67,6 +67,7 @@ interface EditTaskProps {
 }
 
 const props = defineProps<EditTaskProps>();
+const notesId = useId();
 const emit = defineEmits(['close']);
 const showNotesPrompt = inject<Ref<boolean>>('show-notes-view')!;
 const saving = ref(false);

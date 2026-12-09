@@ -56,6 +56,9 @@ def dbg(msg: str):
         # O_NOFOLLOW: refuse to append through a symlink planted in world-writable /tmp.
         fd = os.open(DEBUG_LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "a") as f:
+            if os.fstat(f.fileno()).st_uid != os.geteuid():
+                raise PermissionError("debug log is owned by another user")
+            os.fchmod(f.fileno(), 0o600)
             f.write(f"{dt.datetime.now().isoformat()} {msg}\n")
     except Exception:
         pass

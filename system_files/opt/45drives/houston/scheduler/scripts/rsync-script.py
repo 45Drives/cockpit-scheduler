@@ -60,6 +60,9 @@ def dbg(msg: str):
         # O_NOFOLLOW: refuse to append through a symlink planted in world-writable /tmp.
         fd = os.open(DEBUG_LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "a") as f:
+            if os.fstat(f.fileno()).st_uid != os.geteuid():
+                raise PermissionError("debug log is owned by another user")
+            os.fchmod(f.fileno(), 0o600)
             f.write(f"{dt.datetime.now().isoformat()} {msg}\n")
     except Exception:
         pass
@@ -91,6 +94,68 @@ def normalize_dest_path_for_file_copy(dest_path):
             pass
     return dest_path
 
+_DISALLOWED_RSYNC_LONG_FLAGS = {
+    '--rsh',
+    '--rsync-path',
+    '--daemon',
+    '--config',
+    '--log-file',
+    '--write-batch',
+    '--only-write-batch',
+}
+
+
+# Short options that consume a value (attached, e.g. -fRULE, or as the next token).
+_RSYNC_SHORT_OPTS_WITH_VALUE = set('eBfTM@')
+
+# Long options that consume the next token as their value when written without '='.
+_RSYNC_LONG_OPTS_WITH_VALUE = {
+    '--address', '--backup-dir', '--block-size', '--bwlimit', '--cc', '--checksum-choice',
+    '--checksum-seed', '--chmod', '--chown', '--compare-dest', '--compress-choice',
+    '--compress-level', '--config', '--contimeout', '--copy-as', '--copy-dest', '--debug',
+    '--dparam', '--early-input', '--exclude', '--exclude-from', '--files-from', '--filter',
+    '--groupmap', '--iconv', '--include', '--include-from', '--info', '--link-dest',
+    '--log-file', '--log-file-format', '--log-format', '--max-alloc', '--max-delete',
+    '--max-size', '--min-size', '--modify-window', '--only-write-batch', '--out-format',
+    '--outbuf', '--partial-dir', '--password-file', '--port', '--protocol', '--read-batch',
+    '--remote-option', '--rsh', '--rsync-path', '--skip-compress', '--sockopts', '--stderr',
+    '--stop-after', '--stop-at', '--suffix', '--temp-dir', '--time-limit', '--timeout',
+    '--usermap', '--write-batch', '--zc', '--zl',
+}
+
+
+def validate_custom_rsync_args(custom_parts):
+    """Reject custom rsync flags that execute arbitrary commands or hijack files/configs as root."""
+    for token in custom_parts:
+        if any(c in token for c in ("\r", "\n", "\x00")):
+            raise ValueError("Invalid control character in custom rsync arguments.")
+
+    expect_value = False
+    for token in custom_parts:
+        if expect_value:
+            # Option values (e.g. the '- *.cache' in -f '- *.cache') are not option names.
+            expect_value = False
+            continue
+        if token == "--":
+            break
+        if token.startswith("--"):
+            flag = token.split("=", 1)[0].strip().lower()
+            if flag in _DISALLOWED_RSYNC_LONG_FLAGS:
+                raise ValueError(f"Disallowed custom rsync flag: {flag}")
+            expect_value = "=" not in token and flag in _RSYNC_LONG_OPTS_WITH_VALUE
+        elif token.startswith("-") and len(token) > 1:
+            cluster = token[1:]
+            for i, ch in enumerate(cluster):
+                if ch == "e":
+                    # -e / clustered -avze sets the remote shell command
+                    raise ValueError(f"Disallowed custom rsync flag: {token}")
+                if ch in _RSYNC_SHORT_OPTS_WITH_VALUE:
+                    # Remainder of the cluster is the value; otherwise the next token is.
+                    expect_value = i == len(cluster) - 1
+                    break
+    return custom_parts
+
+
 def build_rsync_command(options):
     # Base rsync options: human-readable with progress
     command = ['rsync', '-h', '--protect-args', '--progress', '--info=progress2', '--stats']
@@ -109,6 +174,8 @@ def build_rsync_command(options):
         for arg in custom:
             if arg:
                 custom_parts.append(str(arg))
+
+    validate_custom_rsync_args(custom_parts)
 
     # ---- Detect if the user already controls verbosity ----
     def is_verbosity_flag(arg: str) -> bool:
@@ -161,7 +228,10 @@ def build_rsync_command(options):
 
     if options['targetHost']:
         if options['targetPort'] and int(options['targetPort']) != 22:
-            remote_command = f"ssh -p {options['targetPort']}"
+            target_port = int(options['targetPort'])
+            if not (1 <= target_port <= 65535):
+                raise ValueError(f"Invalid target SSH port: {target_port}")
+            remote_command = f"ssh -p {target_port}"
             command.extend(['-e', remote_command])
         else:
             command.extend(['-e', 'ssh'])
@@ -217,8 +287,9 @@ def execute_command(command, src, dest, isParallel=False, parallelThreads=0, log
         except Exception:
             pass
         try:
-            # line-buffered for immediate writes
-            log_fh = open(log_file_path, 'a', buffering=1)
+            # O_NOFOLLOW + 0o600: refuse symlink traversal as root when appending user log file.
+            log_fd = os.open(log_file_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+            log_fh = os.fdopen(log_fd, 'a', buffering=1)
         except Exception as e:
             print(f"WARNING: Failed to open log file {log_file_path}: {e}")
             log_fh = None
@@ -238,10 +309,11 @@ def execute_command(command, src, dest, isParallel=False, parallelThreads=0, log
         print(f'Transferring using {parallelThreads} parallel threads from {src} to {dest}')
 
         src_root = src.rstrip('/')
+        threads = int(parallelThreads)
         rsync_command = shlex_join(command)
         parallel_command = (
             f'find {shlex.quote(src_root)} -mindepth 1 -maxdepth 1 -print0 | '
-            f'xargs -0 -I {{}} -P {parallelThreads} -n 1 {rsync_command} "{{}}" {shlex.quote(dest)}'
+            f'xargs -0 -I {{}} -P {threads} -n 1 {rsync_command} -- "{{}}" {shlex.quote(dest)}'
         )
 
         print(f'Executing command: {parallel_command}')
@@ -255,7 +327,7 @@ def execute_command(command, src, dest, isParallel=False, parallelThreads=0, log
             bufsize=1,
         )
     else:
-        command.extend([src, dest])
+        command.extend(['--', src, dest])
 
         
         print("Executing rsync command:")

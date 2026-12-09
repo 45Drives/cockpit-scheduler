@@ -495,6 +495,42 @@ export async function checkRemotePathExists(remoteName: string, remotePathStr: s
 	}
 }
 
+function posixShellQuote(arg: string): string {
+	return `'${String(arg).replace(/'/g, "'\\''")}'`;
+}
+
+function buildSafeSshCommand(
+	user: string,
+	host: string,
+	port: string | undefined,
+	remoteArgs: string[]
+): string[] {
+	const u = String(user || "").trim();
+	const h = String(host || "").trim();
+	const p = String(port || "22").trim();
+	if (!/^[A-Za-z0-9._-]+$/.test(u) || u.startsWith("-")) {
+		throw new Error(`Invalid SSH user: ${u}`);
+	}
+	if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,252}$/.test(h) || h.startsWith("-")) {
+		throw new Error(`Invalid SSH host: ${h}`);
+	}
+	if (!/^\d+$/.test(p) || Number(p) < 1 || Number(p) > 65535) {
+		throw new Error(`Invalid SSH port: ${p}`);
+	}
+	const cmd = [
+		"ssh",
+		"-o", "BatchMode=yes",
+		"-o", "ConnectTimeout=10",
+		"-o", "StrictHostKeyChecking=accept-new",
+	];
+	if (p !== "22") {
+		cmd.push("-p", p);
+	}
+	const remoteCmd = remoteArgs.map(posixShellQuote).join(" ");
+	cmd.push("--", `${u}@${h}`, remoteCmd);
+	return cmd;
+}
+
 export async function isDatasetEmpty(
 	mountpoint,
 	user?: string,
@@ -502,18 +538,10 @@ export async function isDatasetEmpty(
 	port?: string
 ) {
 	try {
-		const baseCommand = ["ls", "-la", `/${mountpoint}`];
-		let command: string[] = [];
-
-		if (user && host) {
-			command = ["ssh"];
-			if (port && port !== "22") {
-				command.push("-p", port);
-			}
-			command.push(`${user}@${host}`, ...baseCommand);
-		} else {
-			command = baseCommand;
-		}
+		const baseCommand = ["ls", "-la", "--", `/${mountpoint}`];
+		const command = user && host
+			? buildSafeSshCommand(user, host, port, baseCommand)
+			: baseCommand;
 
 		const { stdout } = await runCommand(command, { superuser: "try" });
 
@@ -544,17 +572,9 @@ export async function doSnapshotsExist(
 ) {
 	try {
 		const baseCommand = ["zfs", "list", "-H", "-t", "snapshot", filesystem];
-		let command: string[] = [];
-
-		if (user && host) {
-			command = ["ssh"];
-			if (port && port !== "22") {
-				command.push("-p", port);
-			}
-			command.push(`${user}@${host}`, ...baseCommand);
-		} else {
-			command = baseCommand;
-		}
+		const command = user && host
+			? buildSafeSshCommand(user, host, port, baseCommand)
+			: baseCommand;
 
 		const { stdout } = await runCommand(command, { superuser: "try" });
 
@@ -631,20 +651,18 @@ export async function listSnapshots(
 	port?: string
 ): Promise<ZfsSnap[]> {
 	const base = ["zfs", "list", "-H", "-o", "name,guid,creation", "-t", "snapshot", "-r", dataset];
-	const cmd: string[] = user && host
-		? (port && port !== "22"
-			? ["ssh", "-p", String(port), `${user}@${host}`, ...base]
-			: ["ssh", `${user}@${host}`, ...base])
-		: base;
-
+	let cmd: string[];
+	let tagCmd: string[];
 	const tagCmdBase = [
 		"zfs", "get", "-H", "-t", "snapshot", "-o", "name,property,value", ZFS_TASK_PROP, "-r", dataset
 	];
-	const tagCmd: string[] = user && host
-		? (port && port !== "22"
-			? ["ssh", "-p", String(port), `${user}@${host}`, ...tagCmdBase]
-			: ["ssh", `${user}@${host}`, ...tagCmdBase])
-		: tagCmdBase;
+	try {
+		cmd = user && host ? buildSafeSshCommand(user, host, port, base) : base;
+		tagCmd = user && host ? buildSafeSshCommand(user, host, port, tagCmdBase) : tagCmdBase;
+	} catch (err) {
+		console.error("listSnapshots invalid SSH target:", err);
+		return [];
+	}
 
 	// Fire both zfs calls in parallel over the same SSH host instead of waiting on
 	// each round-trip serially; halves the wall-clock time of a remote lookup.
@@ -697,13 +715,9 @@ export async function datasetUsedBytes(
 	port?: string
 ): Promise<number | null> {
 	const base = ["zfs", "get", "-H", "-p", "-o", "value", "usedbydataset,usedbychildren", dataset];
-	const cmd: string[] = user && host
-		? (port && port !== "22"
-			? ["ssh", "-p", String(port), `${user}@${host}`, ...base]
-			: ["ssh", `${user}@${host}`, ...base])
-		: base;
 
 	try {
+		const cmd = user && host ? buildSafeSshCommand(user, host, port, base) : base;
 		const result = await runCommand(cmd, { superuser: "try" });
 		const values = result.stdout.trim().split("\n").filter(Boolean).map(v => Number(v.trim()));
 		if (!values.length || values.some(v => !Number.isFinite(v))) return null;
@@ -895,7 +909,7 @@ export async function currentUserIsPrivileged(): Promise<boolean> {
 	
 	// Prefer cockpit permission (detects sudo/polkit), fallback to group membership
 	const isAdminByPermission = !!perm.allowed;
-	const isAdminByGroup = (u?.id === 0) || groups.includes('wheel') || groups.includes('sudo') || groups.includes('admin') || groups.includes('adm');
+	const isAdminByGroup = (u?.id === 0) || groups.includes('wheel') || groups.includes('sudo') || groups.includes('admin');
 	
 	const result = isAdminByPermission || isAdminByGroup;
 	

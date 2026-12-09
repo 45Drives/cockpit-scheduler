@@ -1,6 +1,7 @@
 import ast
 import importlib
 import pkgutil
+import sys
 from pathlib import Path
 
 import replication
@@ -14,7 +15,9 @@ def test_all_replication_sources_parse_with_python_36_grammar():
     files = [SCRIPTS_DIR / "replication-script.py"] + sorted(PACKAGE_DIR.rglob("*.py"))
     assert files
     for path in files:
-        ast.parse(path.read_text(), filename=str(path), feature_version=(3, 6))
+        # feature_version needs 3.8+; on an older interpreter the native grammar is already 3.6-3.7.
+        kwargs = {"feature_version": (3, 6)} if sys.version_info >= (3, 8) else {}
+        ast.parse(path.read_text(), filename=str(path), **kwargs)
 
 
 def test_every_replication_module_imports_without_optional_runtime_tools():

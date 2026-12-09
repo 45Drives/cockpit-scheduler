@@ -1,0 +1,12 @@
+import tarfile
+import tempfile
+
+from flask import request
+
+
+def restore_backup():
+    upload = request.files["archive"]
+    with tempfile.NamedTemporaryFile(suffix=".tar.gz") as handle:
+        upload.save(handle.name)
+        with tarfile.open(handle.name) as archive:
+            archive.extractall("/etc/app")

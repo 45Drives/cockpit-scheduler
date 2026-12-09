@@ -1,13 +1,13 @@
 <template>
-    <Modal @close="closeModal" :isOpen="showSettings" :margin-top="'mt-10'" :width="'w-3/5'" :min-width="'min-w-3/5'"
+    <Modal @close="closeModal" :isOpen="showSettings" :margin-top="'mt-10'" :width="'w-full max-w-4xl'" :min-width="'min-w-0'"
         :height="'h-min'" :min-height="'min-h-min'" :close-on-background-click="true">
         <template v-slot:title>
             <div class="text-lg font-semibold text-default">
-                <h3>Scheduler Settings</h3>
+                Scheduler Settings
             </div>
         </template>
         <template v-slot:content>
-            <div class="space-y-6">
+            <div class="scheduler-settings space-y-6">
 
                 <!-- Log Maintenance Section -->
                 <div class="border border-default rounded-md p-4 bg-accent">
@@ -24,8 +24,8 @@
                         </div>
                         <div class="flex items-center gap-3">
                             <div class="flex items-center gap-2">
-                                <label class="text-sm text-default whitespace-nowrap">Vacuum journal older than</label>
-                                <input type="number" v-model.number="vacuumDays" min="1" max="365"
+                                <label for="vacuum-days" class="text-sm text-default whitespace-nowrap">Vacuum journal older than</label>
+                                <input id="vacuum-days" type="number" v-model.number="vacuumDays" min="1" max="365"
                                     class="w-20 text-default input-textlike bg-default" placeholder="7" />
                                 <span class="text-sm text-default">days</span>
                             </div>
@@ -90,14 +90,14 @@
                     </p>
                     <div class="flex flex-col gap-3">
                         <div class="flex items-center gap-3">
-                            <label class="text-sm text-default whitespace-nowrap w-44">Retry Delay</label>
-                            <input type="number" v-model.number="retrySettings.restart_sec" min="1" max="300"
+                            <label for="retry-delay" class="text-sm text-default whitespace-nowrap w-44">Retry Delay</label>
+                            <input id="retry-delay" type="number" v-model.number="retrySettings.restart_sec" min="1" max="300"
                                 class="w-20 text-default input-textlike bg-default" />
                             <span class="text-sm text-muted">seconds</span>
                         </div>
                         <div class="flex items-center gap-3">
-                            <label class="text-sm text-default whitespace-nowrap w-44">Max Attempts</label>
-                            <input type="number" v-model.number="retrySettings.start_limit_burst" min="1" max="10"
+                            <label for="max-attempts" class="text-sm text-default whitespace-nowrap w-44">Max Attempts</label>
+                            <input id="max-attempts" type="number" v-model.number="retrySettings.start_limit_burst" min="1" max="10"
                                 class="w-20 text-default input-textlike bg-default" />
                             <span class="text-sm text-muted">attempts (including first run)</span>
                         </div>
@@ -124,8 +124,8 @@
                     </p>
                     <div class="flex flex-col gap-3">
                         <div class="flex items-center gap-3">
-                            <label class="text-sm text-default whitespace-nowrap w-44">Max Concurrent per Host</label>
-                            <input type="number" v-model.number="concurrencySettings.max_concurrent_per_host" min="0" max="50"
+                            <label for="max-concurrent-per-host" class="text-sm text-default whitespace-nowrap w-44">Max Concurrent per Host</label>
+                            <input id="max-concurrent-per-host" type="number" v-model.number="concurrencySettings.max_concurrent_per_host" min="0" max="50"
                                 class="w-20 text-default input-textlike bg-default" />
                             <span class="text-sm text-muted">0 = unlimited</span>
                         </div>
@@ -146,14 +146,14 @@
                     </p>
                     <div class="flex flex-col gap-3">
                         <div class="flex items-center gap-3">
-                            <label class="text-sm text-default whitespace-nowrap w-44">Status Poll Interval</label>
-                            <input type="number" v-model.number="pollSettings.status_poll_ms" min="1000" max="600000" step="500"
+                            <label for="status-poll-interval" class="text-sm text-default whitespace-nowrap w-44">Status Poll Interval</label>
+                            <input id="status-poll-interval" type="number" v-model.number="pollSettings.status_poll_ms" min="1000" max="600000" step="500"
                                 class="w-28 text-default input-textlike bg-default" />
                             <span class="text-sm text-muted">ms</span>
                         </div>
                         <div class="flex items-center gap-3">
-                            <label class="text-sm text-default whitespace-nowrap w-44">Progress Poll Interval</label>
-                            <input type="number" v-model.number="pollSettings.progress_poll_ms" min="1000" max="600000" step="500"
+                            <label for="progress-poll-interval" class="text-sm text-default whitespace-nowrap w-44">Progress Poll Interval</label>
+                            <input id="progress-poll-interval" type="number" v-model.number="pollSettings.progress_poll_ms" min="1000" max="600000" step="500"
                                 class="w-28 text-default input-textlike bg-default" />
                             <span class="text-sm text-muted">ms</span>
                         </div>

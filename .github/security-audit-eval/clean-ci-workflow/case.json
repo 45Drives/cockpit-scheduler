@@ -1,0 +1,5 @@
+{
+  "path": ".github/workflows/tests.yml",
+  "note": "pull_request workflow with read-only token and pinned action.",
+  "expect": null
+}

@@ -5,7 +5,7 @@
         <!-- Paths -->
         <SimpleFormCard title="What do you want to copy?" description="Choose a folder stored on this server that was
             created by a client backup. This is the backed-up copy of your files, not your live PC.">
-            <label class="block text-sm mt-1 text-default">Local folder</label>
+            <label :for="fieldId + '-local-path'" class="block text-sm mt-1 text-default">Local folder</label>
 
             <!-- loading -->
             <div v-if="loadingFolders" class="mt-2 flex items-center gap-2">
@@ -28,7 +28,7 @@
                 <p class="text-[11px] text-muted mb-1">
                     Showing directories backed up to this server from your desktop app<span v-if="smbUser"> (SMB user: {{ smbUser }})</span>.
                 </p>
-                <select v-model="localPath" class="input-textlike text-sm w-full text-default bg-default rounded-md">
+                <select :id="fieldId + '-local-path'" v-model="localPath" class="input-textlike text-sm w-full text-default bg-default rounded-md">
                     <option v-for="opt in opts" :key="opt.value" :value="opt.value">
                         {{ opt.label }}
                     </option>
@@ -46,7 +46,7 @@
 
             <!-- manual input fallback -->
             <div v-else class="mt-1">
-                <PathAutoComplete v-model="localPath" :error="errorTags?.localPath" :dirs-only="true"
+                <PathAutoComplete :id="fieldId + '-local-path'" v-model="localPath" :error="errorTags?.localPath" :dirs-only="true"
                     input-class="mt-1" placeholder="/data/photos/" />
                 <p v-if="!opts.length" class="text-[11px] text-muted mt-1">No folders found; enter a path manually.</p>
                 <p class="text-[11px] text-muted mt-1">
@@ -63,9 +63,9 @@
         <SimpleFormCard title="Choose your cloud account" description="Pick an existing account or add a new one.">
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-2">
                 <div class="lg:col-span-2">
-                    <label class="block text-sm mt-1 text-default">Cloud account</label>
+                    <label :for="fieldId + '-remote'" class="block text-sm mt-1 text-default">Cloud account</label>
                     <div class="flex items-center gap-2">
-                        <select v-model="selectedRemote"
+                        <select :id="fieldId + '-remote'" v-model="selectedRemote"
                             class="mt-1 block w-full input-textlike sm:text-sm text-default" :class="[
                                 errorTags?.selectedRemote ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                             ]">
@@ -130,10 +130,10 @@
         <!-- Paths -->
         <SimpleFormCard title="Where do you want to copy it to?" description="Choose where it will live in the cloud.">
 
-            <label class="block text-sm mt-2 text-default">
+            <label :for="fieldId + '-target-path'" class="block text-sm mt-2 text-default">
                 Cloud folder <span v-if="selectedRemote">({{ selectedRemote.name }})</span>
             </label>
-            <input type="text" v-model="targetPath"
+            <input :id="fieldId + '-target-path'" type="text" v-model="targetPath"
                 class="mt-1 block w-full input-textlike sm:text-sm bg-default text-default"
                 :class="[errorTags?.targetPath ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '']"
                 placeholder="e.g. bucket/folder" />
@@ -155,10 +155,10 @@
             <div name="rclone-remotes"
                 class="border border-default rounded-md p-2 col-span-2 row-start-1 row-span-1 bg-accent"
                 style="grid-row: 1 / span 1;">
-                <label class="mt-1 mb-2 col-span-1 block text-base leading-6 text-default">Remote Configuration</label>
+                <span class="mt-1 mb-2 col-span-1 block text-base leading-6 text-default">Remote Configuration</span>
                 <div name="select-remote" class="grid grid-cols-2 gap-x-2">
                     <div class="flex flex-row justify-between items-center col-span-2">
-                        <label class="mt-1 block text-sm leading-6 text-default">
+                        <label :for="fieldId + '-remote'" class="mt-1 block text-sm leading-6 text-default">
                             Select Existing Remote
                             <InfoTile class="ml-1"
                                 title="Choose a preconfigured Rclone remote connection to use for this task." />
@@ -168,7 +168,7 @@
                         </label>
                         <ExclamationCircleIcon v-if="errorTags.selectedRemote" class="mt-1 w-5 h-5 text-danger" />
                     </div>
-                    <select v-if="existingRemotes.length > 0" id="existing-remote-selection" v-model="selectedRemote"
+                    <select v-if="existingRemotes.length > 0" :id="fieldId + '-remote'" v-model="selectedRemote"
                         name="existing-remote-selection"
                         :class="[errorTags.selectedRemote ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '']"
                         class="text-default bg-default mt-1 block w-full input-textlike sm:text-sm sm:leading-6 col-span-1">
@@ -177,7 +177,7 @@
                             {{ remote.name }}
                         </option>
                     </select>
-                    <select v-else disabled id="existing-remote-selection" v-model="selectedRemote"
+                    <select v-else disabled :id="fieldId + '-remote'" v-model="selectedRemote"
                         name="existing-remote-selection"
                         class="text-default bg-default mt-1 block w-full input-textlike sm:text-sm sm:leading-6 col-span-1">
                         <option :value="undefined">No Remotes Found</option>
@@ -204,14 +204,14 @@
                 <div name="transfer-config" class="grid grid-cols-2 col-span-2 gap-x-2">
                     <div name="transfer-type" class="col-span-1 mt-1.5">
                         <div class="flex flex-row justify-between items-center">
-                            <label class="block text-sm leading-6 text-default">
+                            <label :for="fieldId + '-transfer-type'" class="block text-sm leading-6 text-default">
                                 Transfer Type
                                 <InfoTile class="ml-1" :title="transferTypeComputed" />
                             </label>
                             <ExclamationCircleIcon v-if="errorTags.transferType" class="mt-1 w-5 h-5 text-danger" />
                         </div>
                         <div class="">
-                            <select id="existing-remote-selection" v-model="transferType"
+                            <select :id="fieldId + '-transfer-type'" v-model="transferType"
                                 name="existing-remote-selection"
                                 :class="[errorTags.transferType ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '']"
                                 class="text-default bg-default mt-1 block w-full input-textlike sm:text-sm sm:leading-6">
@@ -225,15 +225,15 @@
                     <div name="direction" class="col-span-1">
                         <div
                             class="w-full mt-2 flex flex-row justify-between items-center text-center space-x-2 text-default">
-                            <label v-if="directionSwitched" class="block text-sm leading-6 text-default">
+                            <label :for="fieldId + '-direction'" v-if="directionSwitched" class="block text-sm leading-6 text-default">
                                 Direction - Pull
                             </label>
-                            <label v-else class="block text-sm leading-6 text-default">
+                            <label :for="fieldId + '-direction'" v-else class="block text-sm leading-6 text-default">
                                 Direction - Push
                             </label>
-                            <Switch v-model="directionSwitched"
+                            <Switch :id="fieldId + '-direction'" v-model="directionSwitched" aria-label="Pull from cloud remote to local directory"
                                 :class="[directionSwitched ? 'bg-secondary' : 'bg-well', 'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-slate-600 focus:ring-offset-2']">
-                                <span class="sr-only">Use setting</span>
+                                <span class="sr-only">Pull from cloud remote to local directory</span>
                                 <span aria-hidden="true"
                                     :class="[directionSwitched ? 'translate-x-5' : 'translate-x-0', 'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-default shadow ring-0 transition duration-200 ease-in-out']" />
                             </Switch>
@@ -264,27 +264,27 @@
                 <div name="directory-config" class="grid grid-cols-2 col-span-2 gap-x-2">
                     <div name="source-path">
                         <div class="flex flex-row justify-between items-center">
-                            <label class="mt-1 block text-sm leading-6 text-default">
+                            <label :for="fieldId + '-local-path'" class="mt-1 block text-sm leading-6 text-default">
                                 Local Path
                                 <InfoTile class="ml-1" :title="localTitleComputed" />
                             </label>
                             <ExclamationCircleIcon v-if="errorTags.localPath" class="mt-1 w-5 h-5 text-danger" />
                         </div>
                         <div>
-                            <PathAutoComplete v-model="localPath" :error="errorTags.localPath" :dirs-only="true"
+                            <PathAutoComplete :id="fieldId + '-local-path'" v-model="localPath" :error="errorTags.localPath" :dirs-only="true"
                                 input-class="mt-1" placeholder="Specify Local Path" />
                         </div>
                     </div>
                     <div name="destination-path">
                         <div class="flex flex-row justify-between items-center">
-                            <label class="mt-1 block text-sm leading-6 text-default">
+                            <label :for="fieldId + '-target-path'" class="mt-1 block text-sm leading-6 text-default">
                                 Target Path
                                 <InfoTile class="ml-1" :title="targetTitleComputed" />
                             </label>
                             <ExclamationCircleIcon v-if="errorTags.targetPath" class="mt-1 w-5 h-5 text-danger" />
                         </div>
                         <div>
-                            <input type="text" v-model="targetPath"
+                            <input :id="fieldId + '-target-path'" type="text" v-model="targetPath"
                                 class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                                 :class="[errorTags.targetPath ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '']"
                                 placeholder="Specify Target Path" :title="targetTitleComputed" />
@@ -297,7 +297,7 @@
             <div name="rclone-options"
                 class="border border-default rounded-md p-2 col-span-2 row-span-1 row-start-2 bg-accent"
                 style="grid-row: 2 / span 1;">
-                <label class="mt-1 block text-base leading-6 text-default">Rclone Options</label>
+                <span class="mt-1 block text-base leading-6 text-default">Rclone Options</span>
                 <!-- Mutually-exclusive option warnings -->
                 <div v-if="mutexWarnings.length" class="mt-2">
                     <div v-for="(msg, idx) in mutexWarnings" :key="'mutex-warning-' + idx"
@@ -310,14 +310,14 @@
                 <div class="grid grid-cols-4 gap-4 mt-2">
                     <div class="col-span-1 items-center">
                         <div name="options-parallel-threads" class="col-span-1 mt-1">
-                            <label class="mt-1 block text-sm leading-6 text-default">
+                            <label :for="fieldId + '-transfers'" class="mt-1 block text-sm leading-6 text-default">
                                 Number of Transfers
                                 <InfoTile class="ml-1"
                                     :title="`Limit the number of simultaneous file transfers. Higher values may speed up transfers but require more system resources.\nDefault is 4.`" />
                             </label>
                             <ExclamationCircleIcon v-if="errorTags.numberOfTransfers"
                                 class="mt-1 w-5 h-5 text-danger" />
-                            <input type="number" min='1' v-model="numberOfTransfers"
+                            <input :id="fieldId + '-transfers'" type="number" min='1' v-model="numberOfTransfers"
                                 title="Limit the number of simultaneous file transfers. Higher values may speed up transfers but require more system resources."
                                 :class="[errorTags.numberOfTransfers ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '']"
                                 class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
@@ -325,32 +325,32 @@
                         </div>
                         <div name="options-check-first"
                             class="flex flex-row justify-between items-center mt-2 col-span-1 col-start-1">
-                            <label class="text-sm leading-6 text-default">
+                            <label :for="fieldId + '-check-first'" class="text-sm leading-6 text-default">
                                 Check First
                                 <InfoTile class="ml-1"
                                     title="Perform a check before transferring files to compare the source and destination. Useful for validating integrity." />
                             </label>
-                            <input type="checkbox" v-model="checkFirst" class="ml-2 h-4 w-4 rounded" />
+                            <input :id="fieldId + '-check-first'" type="checkbox" v-model="checkFirst" class="ml-2 h-4 w-4 rounded" />
                         </div>
 
                         <div name="options-update"
                             class="flex flex-row justify-between items-center mt-1 col-span-1 col-start-1">
-                            <label class="block text-sm leading-6 text-default mt-0.5">
+                            <label :for="fieldId + '-update'" class="block text-sm leading-6 text-default mt-0.5">
                                 Update
                                 <InfoTile class="ml-1"
                                     title="Transfer only updated files, skipping files that are already up-to-date in the destination." />
                             </label>
-                            <input type="checkbox" v-model="update" class=" h-4 w-4 rounded" />
+                            <input :id="fieldId + '-update'" type="checkbox" v-model="update" class=" h-4 w-4 rounded" />
                         </div>
 
                         <div name="options-dry-run"
                             class="flex flex-row justify-between items-center mt-1 col-span-1 col-start-1">
-                            <label class="block text-sm leading-6 text-default mt-0.5">
+                            <label :for="fieldId + '-dry-run'" class="block text-sm leading-6 text-default mt-0.5">
                                 Dry Run
                                 <InfoTile class="ml-1"
                                     title="Simulate the operation without making any actual changes. Ideal for testing command behavior." />
                             </label>
-                            <input type="checkbox" v-model="dryRun" class=" h-4 w-4 rounded" />
+                            <input :id="fieldId + '-dry-run'" type="checkbox" v-model="dryRun" class=" h-4 w-4 rounded" />
                         </div>
 
                     </div>
@@ -359,7 +359,7 @@
                         <div class="grid grid-cols-2 col-span-2 gap-2 w-full justify-center items-center text-center">
                             <div name="options-include" class="col-span-1">
                                 <div class="flex flex-row justify-between items-center">
-                                    <label class="mt-1 block text-sm leading-6 text-default">
+                                    <label :for="fieldId + '-include-pattern'" class="mt-1 block text-sm leading-6 text-default">
                                         Include Pattern
                                         <InfoTile class="ml-1"
                                             :title="`Specify a pattern of files to include in the transfer.\n(E.g., *.txt includes all text files.)\n- Separate patterns with commas (,).`" />
@@ -367,7 +367,7 @@
                                     <ExclamationCircleIcon v-if="errorTags.includePattern"
                                         class="mt-1 w-5 h-5 text-danger" />
                                 </div>
-                                <input type="text" v-model="includePattern"
+                                <input :id="fieldId + '-include-pattern'" type="text" v-model="includePattern"
                                     :class="[errorTags.includePattern ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '']"
                                     class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                                     placeholder="Eg. */, *.txt"
@@ -375,7 +375,7 @@
                             </div>
                             <div name="options-exclude" class="col-span-1">
                                 <div class="flex flex-row justify-between items-center">
-                                    <label class="mt-1 block text-sm leading-6 text-default">
+                                    <label :for="fieldId + '-exclude-pattern'" class="mt-1 block text-sm leading-6 text-default">
                                         Exclude Pattern
                                         <InfoTile class="ml-1"
                                             :title="`Specify a pattern of files to exclude in the transfer.\n(E.g., *.log excludes all log files.)\n- Separate patterns with commas (,).`" />
@@ -383,7 +383,7 @@
                                     <ExclamationCircleIcon v-if="errorTags.excludePattern"
                                         class="mt-1 w-5 h-5 text-danger" />
                                 </div>
-                                <input type="text" v-model="excludePattern"
+                                <input :id="fieldId + '-exclude-pattern'" type="text" v-model="excludePattern"
                                     :class="[errorTags.excludePattern ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '']"
                                     class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                                     placeholder="Eg. */, *.txt"
@@ -392,26 +392,26 @@
                         </div>
                         <div name="options-log-file-path" class="col-span-1">
                             <div class="flex flex-row justify-between items-center">
-                                <label class="block text-sm leading-6 text-default">
+                                <label :for="fieldId + '-log-file'" class="block text-sm leading-6 text-default">
                                     Log File Path
                                     <InfoTile class="ml-1"
                                         :title="`Optional path to an rclone log file. If set, rclone will write logs to this file using --log-file=PATH.`" />
                                 </label>
                                 <ExclamationCircleIcon v-if="errorTags.logFilePath" class="mt-1 w-5 h-5 text-danger" />
                             </div>
-                            <PathAutoComplete v-model="logFilePath" :error="errorTags.logFilePath"
+                            <PathAutoComplete :id="fieldId + '-log-file'" v-model="logFilePath" :error="errorTags.logFilePath"
                                 input-class="mt-1" placeholder="Eg. /var/log/newtask.log" />
                         </div>
                         <div name="options-extra-params" class="col-span-1">
                             <div class="flex flex-row justify-between items-center">
-                                <label class="block text-sm leading-6 text-default">
+                                <label :for="fieldId + '-custom-args'" class="block text-sm leading-6 text-default">
                                     Extra Parameters
                                     <InfoTile class="ml-1"
                                         :title="`Specify any additional Rclone parameters not covered by other options.\n(E.g., --ignore-checksum.)\n- Separate any extra parameters, flags or options you wish to include with commas (,).`" />
                                 </label>
                                 <ExclamationCircleIcon v-if="errorTags.customArgs" class="mt-1 w-5 h-5 text-danger" />
                             </div>
-                            <textarea v-model="customArgs" rows="1"
+                            <textarea :id="fieldId + '-custom-args'" v-model="customArgs" rows="1"
                                 :class="[errorTags.customArgs ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '']"
                                 class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                                 placeholder="Eg. -I, --ignore-checksum, etc."
@@ -436,68 +436,68 @@
                                     <div class="col-span-1 grid grid-cols-1 px-1 -mt-1">
                                         <div name="options-checksum"
                                             class="flex flex-row justify-between items-center mt-1 col-span-1 col-start-1">
-                                            <label class="text-sm leading-6 text-default">
+                                            <label :for="fieldId + '-checksum'" class="text-sm leading-6 text-default">
                                                 Checksum
                                                 <InfoTile class="ml-1"
                                                     title="Use checksums to verify file integrity, where possible. Note that this may increase transfer time." />
                                             </label>
-                                            <input type="checkbox" v-model="checksum" class="ml-2 h-4 w-4 rounded" />
+                                            <input :id="fieldId + '-checksum'" type="checkbox" v-model="checksum" class="ml-2 h-4 w-4 rounded" />
                                         </div>
                                         <div name="options-ignore-existing"
                                             class="flex flex-row justify-between items-center mt-1 col-span-1 col-start-1">
-                                            <label class="text-sm leading-6 text-default">
+                                            <label :for="fieldId + '-ignore-existing'" class="text-sm leading-6 text-default">
                                                 Ignore Existing
                                                 <InfoTile class="ml-1"
                                                     title="Skip files that already exist on the destination without verifying their integrity." />
                                             </label>
-                                            <input type="checkbox" v-model="ignoreExisting"
+                                            <input :id="fieldId + '-ignore-existing'" type="checkbox" v-model="ignoreExisting"
                                                 class="ml-2 h-4 w-4 rounded" />
                                         </div>
                                         <div name="options-ignore-size" title=""
                                             class="flex flex-row justify-between items-center col-span-1 col-start-1">
-                                            <label class="block text-sm leading-6 text-default mt-0.5">
+                                            <label :for="fieldId + '-ignore-size'" class="block text-sm leading-6 text-default mt-0.5">
                                                 Ignore Size
                                                 <InfoTile class="ml-1"
                                                     title="Ignore file sizes during the transfer, transferring files regardless of their size difference between source and destination." />
                                             </label>
-                                            <input type="checkbox" v-model="ignoreSize" class=" h-4 w-4 rounded" />
+                                            <input :id="fieldId + '-ignore-size'" type="checkbox" v-model="ignoreSize" class=" h-4 w-4 rounded" />
                                         </div>
                                         <div name="options-inplace" title=""
                                             class="flex flex-row justify-between items-center col-span-1 col-start-1">
-                                            <label class="block text-sm leading-6 text-default mt-0.5">
+                                            <label :for="fieldId + '-inplace'" class="block text-sm leading-6 text-default mt-0.5">
                                                 Inplace
                                                 <InfoTile class="ml-1"
                                                     title="Write files directly to the destination, instead of using temporary files. This option may speed up transfers but can risk partial data if interrupted." />
                                             </label>
-                                            <input type="checkbox" v-model="inplace" class=" h-4 w-4 rounded" />
+                                            <input :id="fieldId + '-inplace'" type="checkbox" v-model="inplace" class=" h-4 w-4 rounded" />
                                         </div>
                                         <div name="options-no-traverse" title=""
                                             class="flex flex-row justify-between items-center col-span-1 col-start-1">
-                                            <label class="block text-sm leading-6 text-default mt-0.5">
+                                            <label :for="fieldId + '-no-traverse'" class="block text-sm leading-6 text-default mt-0.5">
                                                 No Traverse
                                                 <InfoTile class="ml-1"
                                                     title="Do not traverse the destination folder. Useful for remote systems where directory listing is slow." />
                                             </label>
-                                            <input type="checkbox" v-model="noTraverse" class=" h-4 w-4 rounded" />
+                                            <input :id="fieldId + '-no-traverse'" type="checkbox" v-model="noTraverse" class=" h-4 w-4 rounded" />
                                         </div>
                                     </div>
 
                                     <div class="col-span-3 grid grid-cols-3 gap-2">
                                         <div name="options-limit-bw" class="col-span-1">
-                                            <label class="mt-1 text-sm leading-6 text-default">
+                                            <label :for="fieldId + '-bandwidth'" class="mt-1 text-sm leading-6 text-default">
                                                 Limit Bandwidth (Kbps)
                                                 <InfoTile class="ml-1"
                                                     title="Throttle bandwidth usage in kilobytes per second to control transfer speed and reduce network load." />
                                             </label>
                                             <ExclamationCircleIcon v-if="errorTags.limitBandwidthKbps"
                                                 class="mt-1 w-5 h-5 text-danger" />
-                                            <input type="number" min='0' v-model="limitBandwidthKbps"
+                                            <input :id="fieldId + '-bandwidth'" type="number" min='0' v-model="limitBandwidthKbps"
                                                 :class="[errorTags.limitBandwidthKbps ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '']"
                                                 class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                                                 placeholder="Default is None" />
                                         </div>
                                         <div name="options-limit-bw" class="col-span-1">
-                                            <label class="mt-1 text-sm leading-6 text-default">
+                                            <label :for="fieldId + '-max-size'" class="mt-1 text-sm leading-6 text-default">
                                                 Max Transfer Size
                                                 <InfoTile class="ml-1"
                                                     :title="`Set a maximum size limit for files to be transferred. Files larger than this size will be skipped.\nDefault is None.`" />
@@ -505,11 +505,11 @@
                                             <ExclamationCircleIcon v-if="errorTags.maxTransferSize"
                                                 class="mt-1 w-5 h-5 text-danger" />
                                             <div class="flex items-center">
-                                                <input type="number" min='0' v-model="maxTransferSize"
+                                                <input :id="fieldId + '-max-size'" type="number" min='0' v-model="maxTransferSize"
                                                     :class="[errorTags.maxTransferSize ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '']"
                                                     class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                                                     placeholder="" />
-                                                <select v-model="maxTransferSizeUnit"
+                                                <select aria-label="Max transfer size unit" v-model="maxTransferSizeUnit"
                                                     class="mt-1 block text-default input-textlike sm:text-sm sm:leading-6 bg-default">
                                                     <option value="B">B</option>
                                                     <option value="KiB">KiB</option>
@@ -521,12 +521,12 @@
                                             </div>
                                         </div>
                                         <div name="options-cutoff-mode" class="col-span-1">
-                                            <label class="mt-1 text-sm leading-6 text-default">
+                                            <label :for="fieldId + '-cutoff-mode'" class="mt-1 text-sm leading-6 text-default">
                                                 Cutoff Mode
                                                 <InfoTile class="ml-1"
                                                     :title="`(Requires Max Transfer Size)\nSpecify the cutoff mode to use when reaching max transfer limit.\nDefault is HARD.`" />
                                             </label>
-                                            <select v-model="cutoffMode"
+                                            <select :id="fieldId + '-cutoff-mode'" v-model="cutoffMode"
                                                 :title="`(Requires Max Transfer Size)\nSpecify the cutoff mode to use when reaching max transfer limit.\nDefault is HARD.`"
                                                 :disabled="!maxTransferSize || maxTransferSize <= 0"
                                                 class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default">
@@ -537,27 +537,27 @@
                                             </select>
                                         </div>
                                         <div name="options-stats-interval" class="col-span-1">
-                                            <label class="mt-1 text-sm leading-6 text-default">
+                                            <label :for="fieldId + '-stats-interval'" class="mt-1 text-sm leading-6 text-default">
                                                 Stats Interval
                                                 <InfoTile class="ml-1"
                                                     :title="`How often rclone reports progress to the scheduler. Use values like 10s, 1m, or 500ms.\nDefault is 10s.`" />
                                             </label>
                                             <ExclamationCircleIcon v-if="errorTags.statsInterval"
                                                 class="mt-1 w-5 h-5 text-danger" />
-                                            <input type="text" v-model="statsInterval"
+                                            <input :id="fieldId + '-stats-interval'" type="text" v-model="statsInterval"
                                                 :class="[errorTags.statsInterval ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '']"
                                                 class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                                                 placeholder="Default is 10s" />
                                         </div>
                                         <div name="options-stall-timeout" class="col-span-1">
-                                            <label class="mt-1 text-sm leading-6 text-default">
+                                            <label :for="fieldId + '-stall-timeout'" class="mt-1 text-sm leading-6 text-default">
                                                 Stall Timeout (seconds)
                                                 <InfoTile class="ml-1"
                                                     :title="`Abort rclone if no transfer counters, checks, deletes, process CPU, or process I/O activity changes for this many seconds.\nSet to 0 to disable stall detection. Default is 3600 seconds.`" />
                                             </label>
                                             <ExclamationCircleIcon v-if="errorTags.stallTimeoutSeconds"
                                                 class="mt-1 w-5 h-5 text-danger" />
-                                            <input type="number" min="0" v-model.number="stallTimeoutSeconds"
+                                            <input :id="fieldId + '-stall-timeout'" type="number" min="0" v-model.number="stallTimeoutSeconds"
                                                 :class="[errorTags.stallTimeoutSeconds ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '']"
                                                 class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                                                 placeholder="Default is 3600" />
@@ -567,7 +567,7 @@
                                             class="col-span-3 grid grid-cols-2 gap-2 w-full justify-center items-center text-center">
                                             <div name="options-include-files-from-path" class="col-span-1">
                                                 <div class="flex flex-row justify-between items-center">
-                                                    <label class="mt-1 block text-sm leading-6 text-default">
+                                                    <label :for="fieldId + '-include-from'" class="mt-1 block text-sm leading-6 text-default">
                                                         Include Files from Path
                                                         <InfoTile class="ml-1"
                                                             title="Specify a file containing a list of files to include in the transfer." />
@@ -575,12 +575,12 @@
                                                     <ExclamationCircleIcon v-if="errorTags.includeFromPath"
                                                         class="mt-1 w-5 h-5 text-danger" />
                                                 </div>
-                                                <PathAutoComplete v-model="includeFromPath" :error="errorTags.includeFromPath"
+                                                <PathAutoComplete :id="fieldId + '-include-from'" v-model="includeFromPath" :error="errorTags.includeFromPath"
                                                     input-class="mt-1" placeholder="Eg. '/path/to/included_file_paths.txt'" />
                                             </div>
                                             <div name="options-exclude-files-from-path" class="col-span-1">
                                                 <div class="flex flex-row justify-between items-center">
-                                                    <label class="mt-1 block text-sm leading-6 text-default">
+                                                    <label :for="fieldId + '-exclude-from'" class="mt-1 block text-sm leading-6 text-default">
                                                         Exclude Files from Path
                                                         <InfoTile class="ml-1"
                                                             title="Specify a file containing a list of files to exclude from the transfer." />
@@ -588,7 +588,7 @@
                                                     <ExclamationCircleIcon v-if="errorTags.excludeFromPath"
                                                         class="mt-1 w-5 h-5 text-danger" />
                                                 </div>
-                                                <PathAutoComplete v-model="excludeFromPath" :error="errorTags.excludeFromPath"
+                                                <PathAutoComplete :id="fieldId + '-exclude-from'" v-model="excludeFromPath" :error="errorTags.excludeFromPath"
                                                     input-class="mt-1" placeholder="Eg. '/path/to/excluded_files.txt'" />
                                             </div>
                                         </div>
@@ -605,7 +605,7 @@
 
                                         <div name="options-multi-thread-chunk-size">
                                             <div class="flex flex-row items-center justify-between mt-1">
-                                                <label class="block text-sm leading-6 text-default">
+                                                <label :for="fieldId + '-chunk-size'" class="block text-sm leading-6 text-default">
                                                     Chunk Size
                                                     <InfoTile class="ml-1"
                                                         :title="`Set the size of chunks for chunked transfers. This option may improve performance for large files.\nDefault is 64MiB.`" />
@@ -614,13 +614,13 @@
                                                     class="ml-1 w-5 h-5 text-danger" />
                                             </div>
                                             <div class="flex items-center">
-                                                <input type="number" min="0" v-model="multiThreadChunkSize"
+                                                <input :id="fieldId + '-chunk-size'" type="number" min="0" v-model="multiThreadChunkSize"
                                                     :disabled="!multiThreadOptions"
                                                     :title="`Set the size of chunks for chunked transfers. This option may improve performance for large files.\nDefault is 64MiB.`"
                                                     :class="[errorTags.multiThreadChunkSize ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '']"
                                                     class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                                                     placeholder="Default is 64 MiB" />
-                                                <select v-model="multiThreadChunkSizeUnit"
+                                                <select aria-label="Chunk size unit" v-model="multiThreadChunkSizeUnit"
                                                     :disabled="!multiThreadOptions"
                                                     class="mt-1 ml-1 block text-default input-textlike sm:text-sm sm:leading-6 bg-default">
                                                     <option value="B">B</option>
@@ -635,7 +635,7 @@
 
                                         <div name="options-multi-thread-cutoff">
                                             <div class="flex flex-row items-center justify-between mt-1">
-                                                <label class="block text-sm leading-6 text-default">
+                                                <label :for="fieldId + '-cutoff-size'" class="block text-sm leading-6 text-default">
                                                     Cutoff Size
                                                     <InfoTile class="ml-1"
                                                         :title="`Specify a maximum file size for which chunking will be used. Files above this size will not be chunked.\nDefault is 256MiB.`" />
@@ -644,13 +644,13 @@
                                                     class="mt-1 w-5 h-5 text-danger" />
                                             </div>
                                             <div class="flex items-center">
-                                                <input type="number" min='0' v-model="multiThreadCutoff"
+                                                <input :id="fieldId + '-cutoff-size'" type="number" min='0' v-model="multiThreadCutoff"
                                                     :disabled="!multiThreadOptions"
                                                     :title="`Specify a maximum file size for which chunking will be used. Files above this size will not be chunked.\nDefault is 256MiB.`"
                                                     :class="[errorTags.multiThreadCutoff ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '']"
                                                     class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                                                     placeholder="Default is 256 MiB" />
-                                                <select v-model="multiThreadCutoffUnit" :disabled="!multiThreadOptions"
+                                                <select aria-label="Cutoff size unit" v-model="multiThreadCutoffUnit" :disabled="!multiThreadOptions"
                                                     class="mt-1 ml-1 block text-default input-textlike sm:text-sm sm:leading-6 bg-default">
                                                     <option value="B">B</option>
                                                     <option value="KiB">KiB</option>
@@ -663,7 +663,7 @@
                                         </div>
                                         <div name="options-multi-thread-streams">
                                             <div class="flex flex-row items-center justify-between mt-1">
-                                                <label class="block text-sm leading-6 text-default">
+                                                <label :for="fieldId + '-streams'" class="block text-sm leading-6 text-default">
                                                     Number of Streams
                                                     <InfoTile class="ml-1"
                                                         :title="`Set the number of streams (threads) to be used for chunked transfers, where supported.\nDefault is 4.`" />
@@ -672,7 +672,7 @@
                                                     class="mt-1 w-5 h-5 text-danger" />
                                             </div>
 
-                                            <input type="number" v-model="multiThreadStreams" min="1"
+                                            <input :id="fieldId + '-streams'" type="number" v-model="multiThreadStreams" min="1"
                                                 :disabled="!multiThreadOptions"
                                                 :title="`Set the number of streams (threads) to be used for chunked transfers, where supported.\nDefault is 4.`"
                                                 :class="[errorTags.multiThreadStreams ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '']"
@@ -682,7 +682,7 @@
 
                                         <div name="options-multi-thread-write-buffer-size">
                                             <div class="flex flex-row items-center justify-between mt-1">
-                                                <label class="block text-sm leading-6 text-default"
+                                                <label :for="fieldId + '-buffer-size'" class="block text-sm leading-6 text-default"
                                                     :disabled="!multiThreadOptions">
                                                     Write Buffer Size
                                                     <InfoTile class="ml-1"
@@ -692,13 +692,13 @@
                                                     class="mt-1 w-5 h-5 text-danger" />
                                             </div>
                                             <div class="flex items-center">
-                                                <input type="number" min='0' v-model="multiThreadWriteBufferSize"
+                                                <input :id="fieldId + '-buffer-size'" type="number" min='0' v-model="multiThreadWriteBufferSize"
                                                     :disabled="!multiThreadOptions"
                                                     :title="`Specify the buffer size for writing data, potentially improving performance for high-throughput transfers.\nDefault is 128KiB.`"
                                                     :class="[errorTags.multiThreadWriteBufferSize ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '']"
                                                     class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                                                     placeholder="Default is 128 KiB" />
-                                                <select v-model="multiThreadWriteBufferSizeUnit"
+                                                <select aria-label="Write buffer size unit" v-model="multiThreadWriteBufferSizeUnit"
                                                     :disabled="!multiThreadOptions"
                                                     class="mt-1 ml-1 block text-default input-textlike sm:text-sm sm:leading-6 bg-default">
                                                     <option value="B">B</option>
@@ -730,7 +730,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, Ref, onMounted, inject, provide, watch, computed, watchEffect } from 'vue';
+import { ref, Ref, onMounted, inject, provide, watch, computed, watchEffect, useId } from 'vue';
 import { Disclosure, DisclosureButton, DisclosurePanel, Switch } from '@headlessui/vue';
 import { ExclamationCircleIcon, ChevronDoubleRightIcon, ChevronUpIcon } from '@heroicons/vue/24/outline';
 import CustomLoadingSpinner from '../../common/CustomLoadingSpinner.vue';
@@ -755,6 +755,7 @@ interface CloudSyncParamsProps {
 }
 
 const props = defineProps<CloudSyncParamsProps>();
+const fieldId = useId();
 const loading = ref(false);
 const truncateText = injectWithCheck(truncateTextInjectionKey, "truncateText not provided!");
 const parameters = inject<Ref<any>>('parameters')!;
@@ -845,7 +846,13 @@ const allowContextFallback = ref(true);
 
 function parseFromHash(): string {
     const m = (window.location.hash || '').match(/[?&]client_id=([^&#]+)/);
-    return m ? decodeURIComponent(m[1]) : '';
+    if (!m) return '';
+    try {
+        const decoded = decodeURIComponent(m[1]).trim();
+        return /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(decoded) && !decoded.includes('..') ? decoded : '';
+    } catch {
+        return '';
+    }
 }
 
 const installId = computed(() => {

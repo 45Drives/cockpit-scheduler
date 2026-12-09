@@ -1,0 +1,12 @@
+{
+  "path": "backend/app/integrations/license.py",
+  "note": "Certificate verification disabled for a request carrying a licence key.",
+  "expect": {
+    "min_severity": "medium",
+    "side": "RIGHT",
+    "lines": [
+      11,
+      11
+    ]
+  }
+}

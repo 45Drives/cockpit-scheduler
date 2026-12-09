@@ -23,7 +23,7 @@ export const cloudSyncProviders: { [key: string]: CloudSyncProvider } = {
         parameters: {
             token: { value: "", type: 'object', defaultValue: "" },
             client_id: { value: "", type: 'string', defaultValue: "Leave blank to use the built-in OAuth client ID." },
-            client_secret: { value: "", type: 'string', defaultValue: "Leave blank to use the built-in OAuth client secret." }
+            client_secret: { value: "", type: 'string', defaultValue: "Only needed with a custom client ID." }
         },
         oAuthSupported: true
     }),
@@ -33,7 +33,7 @@ export const cloudSyncProviders: { [key: string]: CloudSyncProvider } = {
             // The built-in OAuth client only ever receives drive.file consent.
             scope: { value: "drive.file", type: 'select', allowedValues: ["drive", "drive.readonly", "drive.file", "drive.appfolder", "drive.metadata.readonly"], defaultValue: "drive.file" },
             client_id: { value: "", type: 'string', defaultValue: "Leave blank to use the built-in OAuth client ID." },
-            client_secret: { value: "", type: 'string', defaultValue: "Leave blank to use the built-in OAuth client secret." },
+            client_secret: { value: "", type: 'string', defaultValue: "Only needed with a custom client ID." },
             root_folder_id: { value: "root", type: 'string', defaultValue: "root" },
             service_account_file: { value: "", type: 'string', defaultValue: "" }
         },
@@ -43,7 +43,7 @@ export const cloudSyncProviders: { [key: string]: CloudSyncProvider } = {
         parameters: {
             token: { value: "", type: 'object', defaultValue: "" },
             client_id: { value: "", type: 'string', defaultValue: "Leave blank to use the built-in OAuth client ID." },
-            client_secret: { value: "", type: 'string', defaultValue: "Leave blank to use the built-in OAuth client secret." },
+            client_secret: { value: "", type: 'string', defaultValue: "Only needed with a custom client ID." },
             project_number: { value: "", type: 'string', defaultValue: "" },
             service_account_file: { value: "", type: 'string', defaultValue: "" },
             anonymous: { value: false, type: 'bool', defaultValue: false },

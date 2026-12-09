@@ -28,6 +28,7 @@ node_modules/
 .env
 
 # Generated files
+/qa-results/
 src/version.js
 packaging/cloud-creds.env
 
@@ -50,3 +51,4 @@ tests/*.txt
 !LICENSE.md
 !CONTRIBUTING.md
 
+# .github/security-audit-eval

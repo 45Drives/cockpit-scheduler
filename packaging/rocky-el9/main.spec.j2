@@ -37,9 +37,7 @@ mkdir -p "$(dirname "$OUTPUT")"
 
 sed \
   -e "s|YOUR_GOOGLE_CLIENT_ID|${GOOGLE_CLIENT_ID}|g" \
-  -e "s|YOUR_GOOGLE_CLIENT_SECRET|${GOOGLE_CLIENT_SECRET}|g" \
   -e "s|YOUR_DROPBOX_CLIENT_ID|${DROPBOX_CLIENT_ID}|g" \
-  -e "s|YOUR_DROPBOX_CLIENT_SECRET|${DROPBOX_CLIENT_SECRET}|g" \
   "$TEMPLATE" > "$OUTPUT"
 
 chmod 600 "$OUTPUT"
@@ -50,10 +48,22 @@ rm -f "$TEMPLATE"
 /opt/45drives/houston/scheduler/*
 %dir /etc/45drives
 %dir /etc/45drives/houston
-/etc/45drives/houston/scheduler/cloud-sync-client-creds.json
+%config(noreplace) /etc/45drives/houston/scheduler/cloud-sync-client-creds.json
 /etc/systemd/system/houston-scheduler-monitor.service
 
+%pre
+# $1 >= 2 on upgrade. scheduler.conf is not %config, so the upgrade replaces it; %post merges this copy back
+if [ "$1" -ge 2 ] && [ -f /opt/45drives/houston/scheduler/scheduler.conf ]; then
+    cp -p /opt/45drives/houston/scheduler/scheduler.conf /opt/45drives/houston/scheduler/.scheduler.conf.pre-upgrade || :
+fi
+
 %post
+CONF_BACKUP="/opt/45drives/houston/scheduler/.scheduler.conf.pre-upgrade"
+MERGE_SCRIPT="/opt/45drives/houston/scheduler/scripts/merge-scheduler-conf.py"
+if [ -f "$CONF_BACKUP" ] && command -v python3 >/dev/null 2>&1 && [ -f "$MERGE_SCRIPT" ]; then
+    python3 "$MERGE_SCRIPT" "$CONF_BACKUP" || true
+fi
+
 # Migrate existing task service files to pick up new ExecStart logic
 MIGRATE_SCRIPT="/opt/45drives/houston/scheduler/scripts/migrate-task-services.py"
 if command -v python3 >/dev/null 2>&1 && [ -f "$MIGRATE_SCRIPT" ]; then
@@ -84,6 +94,21 @@ fi
 
 
 %changelog
+* Tue Dec 08 2026 Jordan Keough <jkeough@45drives.com> 1.10.0-4
+- Building new testing package for final QA pass
+* Thu Dec 03 2026 Jordan Keough <jkeough@45drives.com> 1.10.0-3
+- Refresh task status after manual runs and preserve custom script paths when saving
+  tasks.
+* Wed Dec 02 2026 Jordan Keough <jkeough@45drives.com> 1.10.0-2
+- Adds the missing requests dependency and preserves custom scheduler settings across
+  package upgrades.
+* Wed Dec 02 2026 Jordan Keough <jkeough@45drives.com> 1.10.0-1
+- Harden security, fix UI and packaging issues, and migrate built-in OAuth refresh
+  to the proxy.
+* Mon Nov 30 2026 Jordan Keough <jkeough@45drives.com> 1.9.13-2
+- Fix build errors
+* Mon Nov 30 2026 Jordan Keough <jkeough@45drives.com> 1.9.13-1
+- Fixes ownership issues with /etc directories
 * Thu Nov 26 2026 Jordan Keough <jkeough@45drives.com> 1.9.12-1
 - Fixed Run Now on Automated Snapshot and ZFS Replication tasks with multiple intervals
   deleting snapshots from other intervals (e.g. weekly and monthly snapshots removed

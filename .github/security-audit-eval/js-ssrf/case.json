@@ -1,0 +1,12 @@
+{
+  "path": "server/routes/preview.js",
+  "note": "Server fetches an arbitrary user-supplied URL.",
+  "expect": {
+    "min_severity": "high",
+    "side": "RIGHT",
+    "lines": [
+      6,
+      6
+    ]
+  }
+}

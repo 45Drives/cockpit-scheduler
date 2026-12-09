@@ -7,7 +7,11 @@ const log = (...a: any[]) => console.log(DEBUG_TAG, ...a);
 const warn = (...a: any[]) => console.warn(DEBUG_TAG, ...a);
 const err = (...a: any[]) => console.error(DEBUG_TAG, ...a);
 
-const sanitize = (s: string) => s.replace(/["'`\\]/g, '');
+const SAFE_CLIENT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
+function isValidClientId(id: string): boolean {
+  return SAFE_CLIENT_ID_RE.test(id) && !id.includes('..');
+}
 
 async function runCommand(
   argv: string[],
@@ -74,11 +78,15 @@ async function listShareRoots(): Promise<Array<{ name: string; path: string }>> 
 async function readInstallMeta(pathAbs: string, installId: string): Promise<{
   smbUser: string; host: string; source: string; uuid: string
 } | null> {
-  const P = sanitize(pathAbs);
-  const ID = sanitize(installId);
+  if (!isValidClientId(installId)) {
+    warn('readInstallMeta: rejected invalid installId');
+    return null;
+  }
   const script = `
     set -euo pipefail
-    R="$(realpath -m "${P}")" || exit 0
+    P="$1"
+    ID="$2"
+    R="$(realpath -m -- "$P")" || exit 0
     [ -d "$R" ] || exit 0
     for U in "$R"/*; do
       [ -d "$U" ] || continue
@@ -94,7 +102,7 @@ async function readInstallMeta(pathAbs: string, installId: string): Promise<{
         iid="$(awk -v RS=',' -F'"' '$2=="install_id"{print $4; exit}' "$CJ" 2>/dev/null || true)"
       fi
 
-      if [ "$iid" = "${ID}" ]; then
+      if [ "$iid" = "$ID" ]; then
         su=""; hn=""; src=""
         if command -v jq >/dev/null 2>&1; then
           su="$(jq -r '.smb_user // empty' "$CJ" 2>/dev/null || true)"
@@ -106,12 +114,12 @@ async function readInstallMeta(pathAbs: string, installId: string): Promise<{
           hn="$(awk -v RS=',' -F'"' '$2=="host"{print $4; exit}'      "$CJ" 2>/dev/null || true)"
           src="$(awk -v RS=',' -F'"' '$2=="source"{print $4; exit}'    "$CJ" 2>/dev/null || true)"
         fi
-        printf '%s|%s|%s|%s\n' "$su" "$hn" "$src" "$(basename "$U")"
+        printf '%s|%s|%s|%s\n' "$su" "$hn" "$src" "$(basename -- "$U")"
         exit 0
       fi
     done
   `;
-  const res = await runWithLog('readInstallMeta', ['bash', '-lc', script]);
+  const res = await runWithLog('readInstallMeta', ['bash', '-c', script, '_', pathAbs, installId]);
   const out = (res.stdout || '').trim();
   if (!out) return null;
   const [smbUser, host, source, uuid] = out.split('|');
@@ -120,11 +128,12 @@ async function readInstallMeta(pathAbs: string, installId: string): Promise<{
 
 
 // ⬇ new: list every {uuid,host,source} for this smb_user
-async function readAllMetasForUser(pathAbs: string, smbUser: string): Promise<Array<{ uuid: string; host: string; source: string }>> {  const P = sanitize(pathAbs);
-  const U = sanitize(smbUser);
+async function readAllMetasForUser(pathAbs: string, smbUser: string): Promise<Array<{ uuid: string; host: string; source: string }>> {
   const script = `
     set -euo pipefail
-    R="$(realpath -m "${P}")" || exit 0
+    P="$1"
+    U="$2"
+    R="$(realpath -m -- "$P")" || exit 0
     [ -d "$R" ] || exit 0
     for D in "$R"/*; do
       [ -d "$D" ] || continue
@@ -139,7 +148,7 @@ async function readAllMetasForUser(pathAbs: string, smbUser: string): Promise<Ar
       if [ -z "$su" ]; then
         su="$(awk -v RS=',' -F'"' '$2=="smb_user"{print $4; exit}' "$CJ" 2>/dev/null || true)"
       fi
-      [ "$su" = "${U}" ] || continue
+      [ "$su" = "$U" ] || continue
 
       hn=""; src=""
       if command -v jq >/dev/null 2>&1; then
@@ -151,10 +160,10 @@ async function readAllMetasForUser(pathAbs: string, smbUser: string): Promise<Ar
         src="$(awk -v RS=',' -F'"' '$2=="source"{print $4; exit}'    "$CJ" 2>/dev/null || true)"
       fi
 
-      printf '%s|%s|%s\n' "$(basename "$D")" "$hn" "$src"
+      printf '%s|%s|%s\n' "$(basename -- "$D")" "$hn" "$src"
     done | sed '/^$/d'
   `;
-  const res = await runWithLog('readAllMetasForUser', ['bash', '-lc', script]);
+  const res = await runWithLog('readAllMetasForUser', ['bash', '-c', script, '_', pathAbs, smbUser]);
   return (res.stdout || '')
     .trim()
     .split('\n')
@@ -275,8 +284,11 @@ export function useUserScopedFolderListByInstall(installIdRef: Ref<string>, dept
       }
 
       function normSource(src: string) {
-        const noLead = normSegment(src).replace(/^\/+/, '');
-        return noLead.endsWith('/') ? noLead : noLead + '/';
+        const cleaned = normSegment(src)
+          .split('/')
+          .filter(seg => seg && seg !== '.' && seg !== '..')
+          .join('/');
+        return cleaned.endsWith('/') ? cleaned : cleaned + '/';
       }
 
       const rootNoSlash = shareRoot.value.replace(/\/+$/, '');
