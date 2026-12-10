@@ -1,3 +1,3 @@
-## task scheduler 1.10.0-4
+## task scheduler 1.10.0-5
 
-* Building new testing package for final QA pass
+* Building new test package
