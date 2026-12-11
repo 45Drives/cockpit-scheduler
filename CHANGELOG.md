@@ -1,3 +1,3 @@
-## task scheduler 1.10.0-5
+## task scheduler 1.10.0-6
 
-* Building new test package
+* fix(replication): harden resume and mbuffer sizing
