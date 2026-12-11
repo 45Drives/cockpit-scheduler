@@ -230,7 +230,7 @@ def _load_snapshot_inventory(ctx: ReplicationRun):
                 sys.exit(0)
             print(f'Resume token found on {local_target_fs}. Resuming transfer…')
             notifier.notify(f'STATUS=Resume token found. Resuming transfer to {local_target_fs}…')
-            (ok, err, blocked) = _resume_unless_blocked(ctx, local_target_fs, lambda: resume_receive_pull(_resume_token, local_target_fs, remoteHost=ctx.remoteHost, remoteSshPort=ctx.sshPort, remoteUser=ctx.remoteUser, mBufferSize=ctx.mBufferSize, mBufferUnit=ctx.mBufferUnit, forceOverwrite=ctx.allowOverwrite, stall_timeout=ctx.resumeStallTimeout, transferMethod=ctx.transferMethod, recvDataPort=ctx.dataPort, mbufferCallbackHost=ctx.mBufferCallbackHost))
+            (ok, err, blocked) = _resume_unless_blocked(ctx, local_target_fs, lambda: resume_receive_pull(_resume_token, local_target_fs, remoteHost=ctx.remoteHost, remoteSshPort=ctx.sshPort, remoteUser=ctx.remoteUser, mBufferSize=ctx.mBufferSize, mBufferUnit=ctx.mBufferUnit, forceOverwrite=True, stall_timeout=ctx.resumeStallTimeout, transferMethod=ctx.transferMethod, recvDataPort=ctx.dataPort, mbufferCallbackHost=ctx.mBufferCallbackHost))
             if ok:
                 print('Resume transfer completed successfully.')
                 notifier.notify('STATUS=Resume transfer completed. 100% complete')
@@ -285,7 +285,7 @@ def _load_snapshot_inventory(ctx: ReplicationRun):
                 sys.exit(0)
             print(f'Resume token found on {target_fs}. Resuming transfer…')
             notifier.notify(f'STATUS=Resume token found. Resuming transfer to {target_fs}…')
-            (ok, err, blocked) = _resume_unless_blocked(ctx, target_fs, lambda: resume_receive_push(_resume_token, target_fs, recvHost=ctx.remoteHost or '', recvSshPort=ctx.sshPort, recvHostUser=ctx.remoteUser, mBufferSize=ctx.mBufferSize, mBufferUnit=ctx.mBufferUnit, transferMethod=ctx.transferMethod, recvDataPort=ctx.dataPort, forceOverwrite=ctx.allowOverwrite, stall_timeout=ctx.resumeStallTimeout))
+            (ok, err, blocked) = _resume_unless_blocked(ctx, target_fs, lambda: resume_receive_push(_resume_token, target_fs, recvHost=ctx.remoteHost or '', recvSshPort=ctx.sshPort, recvHostUser=ctx.remoteUser, mBufferSize=ctx.mBufferSize, mBufferUnit=ctx.mBufferUnit, transferMethod=ctx.transferMethod, recvDataPort=ctx.dataPort, forceOverwrite=True, stall_timeout=ctx.resumeStallTimeout))
             if ok:
                 print('Resume transfer completed successfully.')
                 notifier.notify('STATUS=Resume transfer completed. 100% complete')
@@ -360,9 +360,9 @@ def _recover_pending_full_send(ctx: ReplicationRun):
                 notifier.notify(f'STATUS={msg}')
                 print(msg)
                 if ctx.direction == 'pull':
-                    (ok, err) = resume_receive_pull(resume_token=_token, localRecvFs=ctx.destFilesystem, remoteHost=ctx.remoteHost, remoteSshPort=ctx.sshPort, remoteUser=ctx.remoteUser, mBufferSize=str(ctx.mBufferSize), mBufferUnit=ctx.mBufferUnit, forceOverwrite=True, stall_timeout=ctx.resumeStallTimeout, transferMethod=ctx.transferMethod, recvDataPort=ctx.dataPort, mbufferCallbackHost=ctx.mBufferCallbackHost)
+                    (ok, err, blocked) = _resume_unless_blocked(ctx, ctx.destFilesystem, lambda: resume_receive_pull(resume_token=_token, localRecvFs=ctx.destFilesystem, remoteHost=ctx.remoteHost, remoteSshPort=ctx.sshPort, remoteUser=ctx.remoteUser, mBufferSize=str(ctx.mBufferSize), mBufferUnit=ctx.mBufferUnit, forceOverwrite=True, stall_timeout=ctx.resumeStallTimeout, transferMethod=ctx.transferMethod, recvDataPort=ctx.dataPort, mbufferCallbackHost=ctx.mBufferCallbackHost))
                 else:
-                    (ok, err) = resume_receive_push(resume_token=_token, recvName=ctx.destFilesystem, recvHost=ctx.remoteHost, recvSshPort=ctx.sshPort, recvHostUser=ctx.remoteUser, mBufferSize=str(ctx.mBufferSize), mBufferUnit=ctx.mBufferUnit, transferMethod=ctx.transferMethod if ctx.transferMethod else 'ssh', recvDataPort=ctx.dataPort, forceOverwrite=True, stall_timeout=ctx.resumeStallTimeout)
+                    (ok, err, blocked) = _resume_unless_blocked(ctx, ctx.destFilesystem, lambda: resume_receive_push(resume_token=_token, recvName=ctx.destFilesystem, recvHost=ctx.remoteHost, recvSshPort=ctx.sshPort, recvHostUser=ctx.remoteUser, mBufferSize=str(ctx.mBufferSize), mBufferUnit=ctx.mBufferUnit, transferMethod=ctx.transferMethod if ctx.transferMethod else 'ssh', recvDataPort=ctx.dataPort, forceOverwrite=True, stall_timeout=ctx.resumeStallTimeout))
                 if ok:
                     if ctx.direction == 'pull':
                         (exists2, _) = snapshot_exists_on_destination(pending_dest, pending_suffix, remote_user=None, remote_host=None, remote_port=ctx.sshPort)
@@ -563,9 +563,9 @@ def _resume_interrupted_receive(ctx: ReplicationRun):
             notifier.notify(f'STATUS={msg}')
             print(msg)
             if ctx.direction == 'pull':
-                resume = lambda: resume_receive_pull(resume_token=resume_token, localRecvFs=ctx.destFilesystem, remoteHost=ctx.remoteHost, remoteSshPort=ctx.sshPort, remoteUser=ctx.remoteUser, mBufferSize=str(ctx.mBufferSize), mBufferUnit=ctx.mBufferUnit, forceOverwrite=ctx.allowOverwrite, stall_timeout=ctx.resumeStallTimeout, transferMethod=ctx.transferMethod, recvDataPort=ctx.dataPort, mbufferCallbackHost=ctx.mBufferCallbackHost)
+                resume = lambda: resume_receive_pull(resume_token=resume_token, localRecvFs=ctx.destFilesystem, remoteHost=ctx.remoteHost, remoteSshPort=ctx.sshPort, remoteUser=ctx.remoteUser, mBufferSize=str(ctx.mBufferSize), mBufferUnit=ctx.mBufferUnit, forceOverwrite=True, stall_timeout=ctx.resumeStallTimeout, transferMethod=ctx.transferMethod, recvDataPort=ctx.dataPort, mbufferCallbackHost=ctx.mBufferCallbackHost)
             else:
-                resume = lambda: resume_receive_push(resume_token=resume_token, recvName=ctx.destFilesystem, recvHost=ctx.remoteHost, recvSshPort=ctx.sshPort, recvHostUser=ctx.remoteUser, mBufferSize=str(ctx.mBufferSize), mBufferUnit=ctx.mBufferUnit, transferMethod=ctx.transferMethod if ctx.transferMethod else 'ssh', recvDataPort=ctx.dataPort, forceOverwrite=ctx.allowOverwrite, stall_timeout=ctx.resumeStallTimeout)
+                resume = lambda: resume_receive_push(resume_token=resume_token, recvName=ctx.destFilesystem, recvHost=ctx.remoteHost, recvSshPort=ctx.sshPort, recvHostUser=ctx.remoteUser, mBufferSize=str(ctx.mBufferSize), mBufferUnit=ctx.mBufferUnit, transferMethod=ctx.transferMethod if ctx.transferMethod else 'ssh', recvDataPort=ctx.dataPort, forceOverwrite=True, stall_timeout=ctx.resumeStallTimeout)
             (ok, err, blocked) = _resume_unless_blocked(ctx, ctx.destFilesystem, resume)
             if ok:
                 return _finish_successful_resume(ctx)
@@ -1097,6 +1097,8 @@ def _explain_generic_recv_error(ctx: ReplicationRun, dest_fs, err):
 def _resume_unless_blocked(ctx: ReplicationRun, dest_fs, resume):
     """Run resume() unless destination snapshots guarantee ZFS will reject it after resending everything.
 
+    Token streams use -F to continue an already-started receive; this never grants
+    overwrite permission to the normal/full-send planner.
     Returns (ok, err, blocked).
     """
     blocking = None if ctx.allowOverwrite else _snapshots_blocking_receive(ctx, dest_fs)

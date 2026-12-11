@@ -10,6 +10,11 @@
         <!-- TOP -->
         <div class="border border-default rounded-md p-2 col-span-2 row-start-1 row-span-1 bg-accent">
             <span class="mt-1 mb-2 block text-base leading-6 text-default">Available Disks</span>
+            <p v-if="diskLoadError" role="alert" class="text-danger">{{ diskLoadError }}</p>
+            <p v-else-if="diskUnavailable" role="status" class="text-default">
+                Drive discovery is unavailable: no supported 45Drives chassis or lsdev tool was detected. Run dmap on supported hardware to configure the drive map.
+            </p>
+            <p v-else-if="diskList.length === 0" role="status" class="text-default">No drives detected.</p>
             <div name="disk-identifier">
                 <label :for="fieldId + '-disk-identifier'" class="mt-1 block text-sm leading-6 text-default">
                     Disk Identifier
@@ -105,6 +110,8 @@ const parameters = inject<Ref<any>>('parameters')!;
 const initialParameters = ref({});
 
 const diskList = ref<DiskData[]>([]);
+const diskUnavailable = ref(false);
+const diskLoadError = ref('');
 const selectedIdentifier = ref('vdev_path');
 
 const selectedDisks = ref<string[]>([]);
@@ -118,7 +125,14 @@ const errorList = inject<Ref<string[]>>('errors')!;
 async function initializeData() {
     loading.value = true;
 
-    await getDisks(diskList);
+    try {
+        diskUnavailable.value = await getDisks(diskList) === 'unavailable';
+    } catch (error) {
+        diskLoadError.value = `Unable to load disks: ${error instanceof Error ? error.message : String(error)}`;
+        console.error('SMART disk discovery failed:', error);
+    } finally {
+        loading.value = false;
+    }
 
     if (props.task) {
         const params = props.task.parameters.children;

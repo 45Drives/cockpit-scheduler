@@ -3,6 +3,7 @@
 import errno
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -92,6 +93,11 @@ def safe_communicate(proc, timeout=None):
         stdout = saved["stdout"] + stdout if stdout else saved["stdout"]
     if saved.get("stderr") is not None:
         stderr = saved["stderr"] + stderr if stderr else saved["stderr"]
+    capture = getattr(proc, "_zfsrep_stderr_capture", None)
+    if capture is not None:
+        stderr = capture.text()
+        if not getattr(proc, "text_mode", False):
+            stderr = stderr.encode()
     return stdout, stderr
 
 
@@ -109,9 +115,10 @@ def _build_pv_cmd(total_bytes):
 
 
 class StreamCapture:
-    def __init__(self, stream, max_lines=200):
+    def __init__(self, stream, max_lines=200, *, owns_stream=False):
         self._lines = deque(maxlen=max_lines)
         self._stream = stream
+        self._owns_stream = owns_stream
         self._thread = None
         if stream is not None:
             self._thread = threading.Thread(target=self._run, daemon=True)
@@ -119,15 +126,52 @@ class StreamCapture:
 
     def _run(self):
         try:
-            for line in iter(self._stream.readline, b""):
-                self._lines.append(line)
-        except Exception:
+            while True:
+                chunk = self._stream.read(4096)
+                if not chunk:
+                    break
+                self._lines.append(chunk.encode() if isinstance(chunk, str) else chunk)
+        except (OSError, ValueError):
             pass
+        finally:
+            if self._owns_stream:
+                _close_pipe(self._stream)
 
     def text(self) -> str:
+        if self._thread:
+            self._thread.join(timeout=1)
         if not self._lines:
             return ""
-        return b"".join(self._lines).decode(errors="replace")
+        return b"".join(tuple(self._lines)).decode(errors="replace")
+
+
+def _capture_stderr(proc):
+    """Give stderr one bounded background reader, including during communicate()."""
+    capture = StreamCapture(proc.stderr, owns_stream=True)
+    proc._zfsrep_stderr_capture = capture
+    proc.stderr = None
+    return capture
+
+
+def _pipeline_failure(recv_proc, *others, reason="downstream pipe broken"):
+    """Keep receive and buffer diagnostics before tearing down the pipeline."""
+    try:
+        recv_proc.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        pass
+    _kill_procs(*others, recv_proc)
+    details = []
+    for label, proc in [("Receiver", recv_proc)] + [("Pipeline", p) for p in others if p is not None]:
+        capture = getattr(proc, "_zfsrep_stderr_capture", None)
+        try:
+            text = capture.text() if capture is not None else (proc.stderr.read() if proc.stderr else "")
+            if isinstance(text, bytes):
+                text = text.decode(errors="replace")
+            if text.strip():
+                details.append(f"[{label}] {text.strip()}")
+        except (OSError, ValueError):
+            pass
+    return f"ERROR: Transfer failed — {reason}." + ("\n" + "\n".join(details) if details else "")
 
 
 class StallTimeout(Exception):
@@ -243,10 +287,78 @@ def _effective_mbuffer_block():
     return f"{size}{unit}"
 
 
+def _available_memory_bytes():
+    try:
+        with open("/proc/meminfo") as stream:
+            memory = {
+                fields[0].rstrip(":"): int(fields[1]) * 1024
+                for fields in (line.split() for line in stream) if len(fields) >= 2
+            }
+        if "MemAvailable" in memory:
+            return memory["MemAvailable"]
+        if "MemFree" in memory:
+            # Older kernels lack MemAvailable; free pages are a conservative bound.
+            return memory["MemFree"]
+    except (OSError, ValueError):
+        pass
+    try:
+        pages = os.sysconf("SC_AVPHYS_PAGES")
+        page_size = os.sysconf("SC_PAGE_SIZE")
+        if pages >= 0 and page_size > 0:
+            return pages * page_size
+    except (OSError, ValueError):
+        pass
+    raise RuntimeError("mbuffer: cannot determine available memory on this endpoint")
+
+
+def _mbuffer_sizes(buf_size, buf_unit):
+    units = {"b": 1, "k": 1024, "m": 1024**2, "g": 1024**3}
+    try:
+        requested = int(buf_size) * units[str(buf_unit).lower()]
+        block_text = _effective_mbuffer_block()
+        match = re.fullmatch(r"([1-9][0-9]*)([bBkKmMgG]?)", block_text)
+        block = int(match[1]) * units.get(match[2].lower(), 1)
+        if requested <= 0:
+            raise ValueError()
+    except (KeyError, TypeError, ValueError):
+        raise RuntimeError("mbuffer: invalid buffer or block size")
+    return requested, block
+
+
 def _build_mbuffer_cmd(buf_size, buf_unit):
-    """Build the mbuffer command list with configurable block size."""
+    """Limit each endpoint's buffer to one eighth of currently available RAM."""
+    requested, block = _mbuffer_sizes(buf_size, buf_unit)
+    available = _available_memory_bytes()
+    size = min(requested, available // 8) // block * block
+    if size < 2 * block:
+        raise RuntimeError(
+            f"mbuffer: insufficient available memory ({available} bytes) "
+            f"for two {block}-byte blocks"
+        )
+    dbg(f"mbuffer memory: requested={requested} available={available} effective={size}")
     # -q: the twice-a-second status line fills undrained stderr pipes on long runs.
-    return ["mbuffer", "-s", _effective_mbuffer_block(), "-m", f"{buf_size}{buf_unit}", "-q"]
+    return ["mbuffer", "-s", _effective_mbuffer_block(), "-m", str(size), "-q"]
+
+
+def _mbuffer_shell_stage(buf_size, buf_unit):
+    """Probe RAM in the executing shell, not on the scheduler's local endpoint."""
+    requested, block = _mbuffer_sizes(buf_size, buf_unit)
+    script = (
+        "available=$(awk '/^MemAvailable:/ {a=$2; found=1} /^MemFree:/ {f=$2} "
+        "END {if(found) printf \"%.0f\", a*1024; else if(f) printf \"%.0f\", f*1024}' "
+        "/proc/meminfo 2>/dev/null); "
+        'case "$available" in ""|*[!0-9]*) '
+        "pages=$(getconf _AVPHYS_PAGES 2>/dev/null); page=$(getconf PAGESIZE 2>/dev/null); "
+        'case "$pages:$page" in *[!0-9:]*|:*|*:) '
+        "echo 'mbuffer: cannot determine available memory on this endpoint' >&2; exit 1;; "
+        'esac; available=$((pages * page));; esac; '
+        f"size=$((available / 8 / {block} * {block})); "
+        f"if [ \"$size\" -gt {requested} ]; then size=$(({requested} / {block} * {block})); fi; "
+        f"if [ \"$size\" -lt {2 * block} ]; then "
+        "echo \"mbuffer: insufficient available memory ($available bytes)\" >&2; exit 1; fi; "
+        f'exec mbuffer -s {shlex.quote(_effective_mbuffer_block())} -m "$size" -q "$@"'
+    )
+    return "sh -c " + shlex.quote(script) + " mbuffer"
 
 
 def _wait_for_port(host, port, timeout=30, interval=0.5):

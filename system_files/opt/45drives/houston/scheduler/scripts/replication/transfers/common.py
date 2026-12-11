@@ -15,6 +15,9 @@ from ..process import (
     StallTimeout,
     StreamCapture,
     _build_mbuffer_cmd,
+    _capture_stderr,
+    _pipeline_failure,
+    _mbuffer_shell_stage,
     _build_pv_cmd,
     _close_pipe,
     _communicate_with_finalize_heartbeat,
@@ -51,12 +54,7 @@ def _recv_failure_message(recv_stderr, sender_rc, sender_stderr):
 
 def mbuffer_shell_stage(buf_size, buf_unit):
     """Render a shell-safe mbuffer stage for remote pipeline command strings."""
-    # -q: over ssh the status line lands in ssh's stderr pipe, which is not drained
-    # during the transfer; once full, ssh cannot exit and the stream never reaches EOF.
-    return "mbuffer -s {block} -m {size} -q".format(
-        block=shlex.quote(str(_effective_mbuffer_block())),
-        size=shlex.quote(f"{buf_size}{buf_unit}"),
-    )
+    return _mbuffer_shell_stage(buf_size, buf_unit)
 
 
 def resolve_mbuffer_callback_target(callback_host, callback_port):
@@ -160,6 +158,8 @@ __all__ = [
     "StallTimeout",
     "StreamCapture",
     "_build_mbuffer_cmd",
+    "_capture_stderr",
+    "_pipeline_failure",
     "_build_pv_cmd",
     "_close_pipe",
     "_communicate_with_finalize_heartbeat",

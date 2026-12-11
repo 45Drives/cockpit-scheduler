@@ -116,6 +116,62 @@ _STUB_RECV_REJECTS = (
 )
 
 
+@pytest.mark.parametrize("method", ["netcat", "mbuffer"])
+@pytest.mark.parametrize("failure", ["recv", "allocation"])
+def test_remote_resume_preserves_real_failure_on_broken_pipe(monkeypatch, method, failure):
+    spawned = []
+    detail = "cannot receive resume stream: injected out of space"
+    allocation = "mbuffer: fatal: Could not allocate enough memory"
+
+    def stub_popen(cmd, **kwargs):
+        if cmd[0] == "ssh":
+            script = "import sys; sys.stderr.write(%r); sys.exit(1)" % (detail + "\n")
+        elif cmd[:2] == ["zfs", "send"]:
+            script = _STUB_SENDER
+        elif cmd[0] == "mbuffer":
+            script = (
+                "import sys; sys.stderr.write(%r); sys.exit(1)" % (allocation + "\n")
+                if failure == "allocation" else (
+                    "import sys; sys.stderr.write('injected network pipe broken\\n'); sys.exit(1)"
+                    if method == "mbuffer" else _STUB_MBUFFER_STREAMING
+                )
+            )
+        else:
+            script = "import sys; sys.exit(1)"
+        p = _REAL_POPEN([sys.executable, "-c", script], **kwargs)
+        spawned.append(p)
+        return p
+
+    monkeypatch.setattr(resume.subprocess, "Popen", stub_popen)
+    monkeypatch.setattr(resume, "remote_has_command", lambda *args: True)
+    monkeypatch.setattr(resume, "_wait_for_port_remote", lambda *args, **kwargs: True)
+    monkeypatch.setattr(resume, "build_nc_listen_cmd", lambda *args, **kwargs: "nc -l 31337")
+    monkeypatch.setattr(resume, "_build_nc_connect_cmd", lambda *args, **kwargs: ["nc", "host", "31337"])
+    monkeypatch.setattr(resume, "estimate_send_size", lambda *args: None)
+    monkeypatch.setattr(resume, "notifier", RecordingNotifier())
+    result = {}
+    worker = threading.Thread(
+        target=lambda: result.update(value=resume.resume_receive_push(
+            "token", "backup/target", recvHost="host", recvHostUser="root", transferMethod=method,
+            recvDataPort="31337", stall_timeout=5,
+        )), daemon=True,
+    )
+    worker.start()
+    worker.join(15)
+    try:
+        assert not worker.is_alive(), "remote failure path hung"
+        ok, error = result["value"]
+        assert not ok
+        assert detail in error
+        if failure == "allocation":
+            assert allocation in error
+    finally:
+        for p in spawned:
+            if p.poll() is None:
+                p.kill()
+            p.wait(timeout=5)
+
+
 def test_commit_pv_progress_joins_monitor_before_adding_bytes(monkeypatch):
     calls = []
 

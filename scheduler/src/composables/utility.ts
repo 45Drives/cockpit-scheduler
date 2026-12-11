@@ -13,8 +13,6 @@ import remove_task_script from "../scripts/legacy-remove-task-files.py?raw";
 //@ts-ignore
 import run_task_script from "../scripts/legacy-run-task-now.py?raw";
 //@ts-ignore
-import get_disks_script from "../scripts/get-disk-data.py?raw";
-//@ts-ignore
 import ensure_ssh_script from "../scripts/ensure_passwordless_ssh.py?raw";
 //@ts-ignore
 import stop_task_script from "../scripts/legacy-stop-task-now.py?raw";
@@ -22,6 +20,7 @@ import stop_task_script from "../scripts/legacy-stop-task-now.py?raw";
 import set_env_flag_script from "../scripts/legacy-set-env-flag.py?raw";
 
 import { inject, InjectionKey, type Ref } from "vue";
+import { NotFound } from "@45drives/houston-common-lib";
 import { execCommand, execCommandWithStdin } from "../utils/commandGate";
 
 const errorString = (e: any) => e?.message ?? String(e);
@@ -376,31 +375,39 @@ export function validateNumber(field, number) {
   }
 }
 
-export async function getDisks(diskGroup) {
+export async function getDisks(diskGroup: Ref<DiskData[]>): Promise<'available' | 'empty' | 'unavailable'> {
+	diskGroup.value = [];
+	let result;
 	try {
-		const argv = ["/usr/bin/env", "python3", "-c", get_disks_script];
-		const { stdout } = await runCommand(argv, { superuser: "try" });
-		const parsedJSON = JSON.parse(stdout);
-
-		for (let i = 0; i < parsedJSON.length; i++) {
-			const disk: DiskData = {
-				name: parsedJSON[i].name,
-				capacity: parsedJSON[i].capacity,
-				model: parsedJSON[i].model,
-				type: parsedJSON[i].type,
-				phy_path: parsedJSON[i].phy_path,
-				sd_path: parsedJSON[i].sd_path,
-				vdev_path: parsedJSON[i].vdev_path,
-				serial: parsedJSON[i].serial,
-				health: parsedJSON[i].health,
-				temp: parsedJSON[i].temp,
-			};
-			diskGroup.value.push(disk);
-		}
-	} catch (err) {
-		console.error(err);
-		return null;
+		result = await execCommand(["lsdev", "-jdHmtTsfcp"], { superuser: "try" }, false);
+	} catch (error) {
+		if (error instanceof NotFound) return 'unavailable';
+		throw error;
 	}
+	const { stdout, stderr, exitStatus } = result;
+	// lsdev emits no JSON when dmap cannot identify a chassis.
+	if (!stdout.trim() && /Unable to determine server model[^\n]*(?:Run ['"]?dmap)?/i.test(stderr)) {
+		return 'unavailable';
+	}
+	if (exitStatus !== 0) throw new Error(stderr.trim() || `Disk discovery failed (exit ${exitStatus}).`);
+	if (!stdout.trim()) return 'unavailable';
+	const data = JSON.parse(stdout);
+	if (!Array.isArray(data.rows) || data.rows.some(row => !Array.isArray(row))) {
+		throw new Error('Disk discovery returned an invalid drive map.');
+	}
+	diskGroup.value = data.rows.flat().filter(disk => disk.occupied).map(disk => ({
+		name: disk['bay-id'],
+		capacity: disk.capacity,
+		model: disk['model-name'],
+		type: disk.disk_type,
+		phy_path: disk['dev-by-path'],
+		sd_path: disk.dev,
+		vdev_path: `/dev/disk/by-vdev/${disk['bay-id']}`,
+		serial: disk.serial,
+		health: disk.health,
+		temp: disk['temp-c'],
+	}));
+	return diskGroup.value.length ? 'available' : 'empty';
 }
 
 export function getDiskIDName(

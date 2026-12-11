@@ -883,6 +883,40 @@ def test_resume_interrupted_receive_success_continues_normal_workflow(monkeypatc
     assert reloaded == [ctx]
 
 
+@pytest.mark.parametrize("direction", ["push", "pull"])
+@pytest.mark.parametrize("one_shot", [True, False])
+def test_token_resume_forces_only_continuation_not_new_transfer(monkeypatch, direction, one_shot):
+    ctx = ReplicationRun()
+    ctx.direction = direction
+    ctx.sourceFilesystem = "tank/source"
+    ctx.destFilesystem = "backup/target"
+    ctx.remoteHost = "host"
+    ctx.resumeOnly = one_shot
+    ctx.allowOverwrite = False
+    calls = []
+    monkeypatch.setattr(workflow, "_snapshots_blocking_receive", lambda *args: None)
+    monkeypatch.setattr(workflow, "get_receive_resume_token", lambda *args, **kwargs: "existing-token")
+
+    def resume(*args, **kwargs):
+        calls.append(kwargs)
+        return (True, "") if kwargs["forceOverwrite"] else (False, "must specify -F")
+
+    monkeypatch.setattr(workflow, "resume_receive_push", resume)
+    monkeypatch.setattr(workflow, "resume_receive_pull", resume)
+    monkeypatch.setattr(workflow, "_persist_lastrun", lambda *args: None)
+    monkeypatch.setattr(workflow, "print_transfer_summary", lambda *args, **kwargs: None)
+    if one_shot:
+        with pytest.raises(SystemExit) as exc:
+            workflow._load_snapshot_inventory(ctx)
+        assert exc.value.code == 0
+    else:
+        monkeypatch.setattr(workflow, "_load_snapshot_inventory", lambda *args: None)
+        assert workflow._resume_interrupted_receive(ctx) is False
+    assert calls[0]["forceOverwrite"] is True
+    assert ctx.allowOverwrite is False
+    assert ctx.forceOverwrite is False
+
+
 def test_resume_interrupted_receive_success_stops_in_resume_only_mode(monkeypatch):
     ctx = ReplicationRun()
     ctx.direction = "push"
