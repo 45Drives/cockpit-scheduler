@@ -330,6 +330,12 @@ for nested confirmation behavior. Stop it with Ctrl+C after testing.
 datasets, transient systemd units and real cloud providers. Run it only on a
 lab server as root, after `make install-remote REMOTE_TEST_HOST=<host> REMOTE_TEST_USER=root`:
 
+Both live Python harnesses support Python 3.6 and newer, including Rocky 8's
+system Python; a newer controller is not required. The main harness also runs
+the component regression suite, which requires pytest. On Python 3.6, use
+pytest 6.2.5 (pytest 7 and newer require a newer Python). Missing test tools
+remain BLOCKED rather than counting as successful coverage.
+
 ```bash
 cd /opt/45drives/houston/scheduler/tests
 python3 live-scheduler-qa.py plan          # read-only coverage list
@@ -361,6 +367,46 @@ that directory. `report REPORT_JSON` exits 0 PASS, 1 FAIL, 2 INCOMPLETE.
 packaging and long-expiry gates must be attested with
 `record REPORT_JSON --finding QA-xx --status PASS --evidence FILE`, so a CLI-only
 run never reports an overall PASS.
+
+### Rocky 8 VM replication
+
+On the packaged Scheduler host, place `rocky8-vm-qa.sh` beside the installed
+test scripts. Run as root with `virsh` installed:
+
+```bash
+cd /opt/45drives/houston/scheduler/tests
+# Only for a separate hypervisor; replace HOST with its address.
+# export LIBVIRT_DEFAULT_URI=qemu+ssh://root@HOST/system
+bash rocky8-vm-qa.sh check qa1208-r8-zs
+# Replace labpool with the guest's disposable pool name from the check.
+bash rocky8-vm-qa.sh run qa1208-r8-zs tank labpool --confirm-disposable-data
+# Retest only SSH push, including interruption and Resume Only:
+bash rocky8-vm-qa.sh push-ssh qa1208-r8-zs tank labpool --confirm-disposable-data
+```
+
+Both commands start a stopped VM and leave it running. The guest needs one
+discoverable IPv4 address (guest agent or libvirt DHCP), verified root SSH key
+access, Python 3, ZFS and mbuffer. Verify a new SSH host fingerprint against the
+guest console before trusting it. Check the reported RAM against your intended
+low-memory setup. The wrapper never resizes the VM, installs packages or creates
+pools. Remote libvirt requires access to the hypervisor and direct SSH routing
+from the Scheduler host to the guest. A host-only NAT subnet may not be reachable.
+
+For `qa1208-*` guests on the fleet host, the wrapper uses the existing
+`/tank/qa-vms/keys` identity and VM-name host record. It creates a temporary
+SSH client alias under `/etc/ssh/ssh_config.d` so systemd tasks use the same
+identity, then removes the alias on exit. No key is copied. If cleanup fails,
+the report's temporary alias must be restored for the same verified guest
+before retrying remote cleanup.
+
+`run` repeats local checks and runs SSH push and pull with disposable data.
+Allow space for the 3 GiB interruption payloads in both directions. Inspect
+`replication/push_ssh`, `replication/pull_ssh` and `cleanup` in the private
+report. The full release verdict remains incomplete without other coverage.
+`push-ssh` selects `--replication-only push_ssh` and keeps preflight and cleanup.
+After interruption, the matrix waits for the destination's original receiver
+to exit before using its token. A token can appear while buffered writes are
+still in progress. The receiver check requires `ps` and `awk` on the guest.
 
 ## Development Notes
 

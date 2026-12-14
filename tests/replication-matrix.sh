@@ -235,6 +235,12 @@ resume_token() { # side dataset
   on_side "$1" "zfs get -H -o value receive_resume_token '$2'" 2>/dev/null | tr -d '\r'
 }
 
+receiver_stopped() { # 0 stopped, 1 active, 2 probe failed
+  local receivers
+  receivers=$(on_side "$1" "set -o pipefail; ps -eww -o comm=,args= | awk '\$1==\"zfs\" && (\$3==\"recv\" || \$3==\"receive\") {print \$NF}'") || return 2
+  ! grep -Fxq -- "$2" <<<"$receivers"
+}
+
 recv_bytes() { # side dataset -> bytes committed by an in-flight receive
   local side="$1" ds="$2" v
   # An in-progress receive parks data in the hidden %recv clone.
@@ -724,7 +730,7 @@ phase_resume_no_token() { # case
 }
 
 phase_interrupt_resume() { # case
-  local c="$1" unit ssid dsid src_fs dst_fs token out result status waited
+  local c="$1" unit ssid dsid src_fs dst_fs token out result status
   unit="$(unit_for "$c")"
   ssid="$(case_src_side "$c")"; dsid="$(case_dst_side "$c")"
   src_fs="$(case_src_fs "$c")"; dst_fs="$(case_dst_fs "$c")"
@@ -789,13 +795,28 @@ phase_interrupt_resume() { # case
   journalctl -u "$unit" --since "$since" --no-pager >"$LOGDIR/${c}-interrupt-kill.log" 2>&1
   systemctl reset-failed "$unit" >/dev/null 2>&1
 
-  waited=0
-  while (( waited < TOKEN_WAIT )); do
+  # A remote mbuffer may still be feeding recv after the local unit dies.
+  # ZFS exposes a token during the live receive, before it can be resumed.
+  local deadline=$((SECONDS + TOKEN_WAIT)) probe=0
+  token=""
+  while (( SECONDS < deadline )); do
+    if [[ $dsid == remote ]]; then
+      probe=0
+      receiver_stopped "$dsid" "$dst_fs" || probe=$?
+      case $probe in
+        1) sleep 1; continue ;;
+        2) record FAIL "$c" interrupt-resume "could not inspect remote receiver for $dst_fs"; return 1 ;;
+      esac
+    fi
     token="$(resume_token "$dsid" "$dst_fs")"
     [[ -n "$token" && "$token" != "-" ]] && break
-    sleep 2; waited=$((waited + 2))
+    sleep 2
   done
 
+  if (( probe == 1 )); then
+    record FAIL "$c" interrupt-resume "remote receiver still active for $dst_fs after ${TOKEN_WAIT}s"
+    return 1
+  fi
   if [[ -z "${token:-}" || "$token" == "-" ]]; then
     record FAIL "$c" interrupt-resume "no receive_resume_token appeared on $dsid:$dst_fs after ${TOKEN_WAIT}s"
     return 1

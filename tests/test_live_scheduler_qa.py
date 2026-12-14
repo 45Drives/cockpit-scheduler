@@ -313,6 +313,29 @@ fuser() { exit 78; }
     assert result.returncode == 1
 
 
+@pytest.mark.parametrize("probe, expected", [
+    ("zfs zfs recv -s pool/qa/dst", 1),
+    ("zfs /usr/sbin/zfs receive -s -F pool/qa/dst", 1),
+    ("zfs zfs recv -s pool/qa/dst_other", 0),
+    ("zfs zfs send pool/qa/dst", 0),
+    ("probe-error", 2),
+])
+def test_interrupt_waits_for_exact_remote_receiver(probe, expected):
+    script = Path(__file__).with_name("replication-matrix.sh").read_text()
+    helpers = script[script.index("resume_token()"):script.index("recv_bytes()")]
+    code = helpers + """
+ps() {
+  [[ $PROBE != probe-error ]] || return 1
+  printf '%s\\n' "$PROBE"
+}
+export -f ps
+on_side() { [[ $1 == remote ]] && bash -c "$2"; }
+receiver_stopped remote pool/qa/dst
+"""
+    result = subprocess.run(["bash", "-c", code], env=dict(os.environ, PROBE=probe), timeout=5)
+    assert result.returncode == expected
+
+
 def test_native_refresh_blocks_without_secret_free_packaged_client_file(runner, monkeypatch, oauth_remote):
     oauth_remote(client_id="test-client", token_url=PROXY)
     monkeypatch.setattr(qa, "CREDENTIALS", runner.work / "absent.json")

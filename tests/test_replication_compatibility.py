@@ -11,8 +11,10 @@ SCRIPTS_DIR = Path(replication.__file__).resolve().parent.parent
 PACKAGE_DIR = Path(replication.__file__).resolve().parent
 
 
-def test_all_replication_sources_parse_with_python_36_grammar():
+def test_replication_and_live_harness_sources_parse_with_python_36_grammar():
     files = [SCRIPTS_DIR / "replication-script.py"] + sorted(PACKAGE_DIR.rglob("*.py"))
+    files += [Path(__file__).with_name(name) for name in
+              ("live-scheduler-qa.py", "overnight-cloud-qa.py")]
     assert files
     for path in files:
         # feature_version needs 3.8+; on an older interpreter the native grammar is already 3.6-3.7.

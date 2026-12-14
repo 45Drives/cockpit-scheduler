@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Opt-in appliance QA using disposable, ownership-marked data. Python 3.9+."""
+"""Opt-in appliance QA using disposable, ownership-marked data. Python 3.6+."""
 
 import argparse
 import configparser
@@ -654,9 +654,15 @@ class Harness:
         completed = False
         try:
             self.check("preflight", self.preflight)
-            self.check("component-regressions", self.regression_tests)
-            self.check("deployment-permissions", self.permissions)
-            if self.report["checks"]["preflight"]["status"] == "PASS":
+            case = self.args.replication_only
+            if not case:
+                self.check("component-regressions", self.regression_tests)
+                self.check("deployment-permissions", self.permissions)
+            if self.report["checks"]["preflight"]["status"] != "PASS":
+                self.report["checks"]["live-data"] = {"status": "BLOCKED", "detail": "preflight did not pass"}
+            elif case:
+                self.check("replication/" + case, lambda: self.replication(case))
+            else:
                 for name, function in (("rsync-live", self.rsync), ("cloud-local-live", self.cloud_local),
                                        ("autosnapshot-live", self.autosnapshot), ("custom-live", self.custom)):
                     self.check(name, function)
@@ -669,8 +675,6 @@ class Harness:
                     self.check("native-oauth/" + PROVIDERS[provider], lambda p=provider: self.oauth(p))
                 for case in CASES:
                     self.check("replication/" + case, lambda c=case: self.replication(c))
-            else:
-                self.report["checks"]["live-data"] = {"status": "BLOCKED", "detail": "preflight did not pass"}
             completed = True
         finally:
             if not completed:
@@ -734,6 +738,7 @@ def main(argv=None):
     run.add_argument("--confirm-disposable-data", action="store_true", required=True,
                      help="accept temporary datasets/transfers/task failures and possible alert/email delivery")
     run.add_argument("--remote-host", type=safe_host)
+    run.add_argument("--replication-only", choices=CASES, help="run just one six-phase replication case")
     run.add_argument("--remote-pool", type=safe_pool)
     run.add_argument("--remote-user", default="root", type=safe_user)
     run.add_argument("--ssh-port", default=22, type=int)
