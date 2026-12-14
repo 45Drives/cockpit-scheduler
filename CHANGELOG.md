@@ -1,3 +1,3 @@
-## task scheduler 1.10.0-6
+## task scheduler 1.10.1-1
 
-* fix(replication): harden resume and mbuffer sizing
+* Improved security, cloud sync and OAuth token refresh reliability, fixed ZFS replication resume and SSH handling, resolved custom script execution and task status reporting issues, corrected installation dependencies, and preserved custom scheduler settings during upgrades.

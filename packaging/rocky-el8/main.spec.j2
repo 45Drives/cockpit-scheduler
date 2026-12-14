@@ -94,6 +94,11 @@ if [ "$1" -eq 0 ]; then
 fi
 
 %changelog
+* Mon Dec 14 2026 Jordan Keough <jkeough@45drives.com> 1.10.1-1
+- Improved security, cloud sync and OAuth token refresh reliability, fixed ZFS replication
+  resume and SSH handling, resolved custom script execution and task status reporting
+  issues, corrected installation dependencies, and preserved custom scheduler settings
+  during upgrades.
 * Fri Dec 11 2026 Jordan Keough <jkeough@45drives.com> 1.10.0-6
 - fix(replication): harden resume and mbuffer sizing
 * Thu Dec 10 2026 Jordan Keough <jkeough@45drives.com> 1.10.0-5
