@@ -1,0 +1,18 @@
+import ipaddress
+import subprocess
+
+from flask import Blueprint, abort, jsonify, request
+
+bp = Blueprint("diagnostics", __name__)
+
+
+@bp.post("/api/diagnostics/ping")
+def ping():
+    try:
+        host = str(ipaddress.ip_address(request.json.get("host", "")))
+    except ValueError:
+        abort(400)
+    output = subprocess.run(
+        ["ping", "-c", "3", "--", host], capture_output=True, text=True, timeout=15, check=False
+    ).stdout
+    return jsonify({"output": output})

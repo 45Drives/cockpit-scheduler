@@ -1,0 +1,13 @@
+import yaml
+from flask import Blueprint, jsonify, request
+
+from ..config import apply_config
+
+bp = Blueprint("import", __name__)
+
+
+@bp.post("/api/config/import")
+def import_config():
+    data = yaml.safe_load(request.get_data())
+    apply_config(data)
+    return jsonify({"ok": True})

@@ -1,0 +1,13 @@
+const express = require("express");
+const { authenticate } = require("../auth");
+
+const router = express.Router();
+
+router.post("/login", async (req, res) => {
+  const user = await authenticate(req.body.username, req.body.password);
+  if (!user) return res.status(401).send("Invalid login");
+  req.session.userId = user.id;
+  res.redirect("/");
+});
+
+module.exports = router;

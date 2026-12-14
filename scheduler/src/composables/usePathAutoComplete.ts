@@ -57,21 +57,36 @@ export function usePathAutoComplete(pathRef: Ref<string>, opts?: PathAutoComplet
     try {
       let args: string[];
       if (host) {
-        // Validate host/user don't contain dangerous characters
-        if (/[;&|`$\\"\n]/.test(host) || /[;&|`$\\"\n]/.test(user)) {
+        const trimmedHost = host.trim();
+        const trimmedUser = user.trim();
+        // Enforce strict allowlist so SSH options (e.g. -oProxyCommand=...) cannot be injected
+        if (
+          !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,252}$/.test(trimmedHost) ||
+          trimmedHost.startsWith('-') ||
+          !/^[A-Za-z0-9._-]+$/.test(trimmedUser) ||
+          trimmedUser.startsWith('-')
+        ) {
           suggestions.value = [];
           loading.value = false;
           return;
         }
         // Run the list-directory script on the remote host via SSH
         const dirsFlag = opts?.dirsOnly ? ' --dirs-only' : '';
-        const sshTarget = `${user}@${host}`;
+        const sshTarget = `${trimmedUser}@${trimmedHost}`;
         // Shell-escape by replacing ' with '\'' for safe embedding in single-quoted strings
         const shellEscape = (s: string) => s.replace(/'/g, "'\\''");
         const escapedScript = shellEscape(listDirectoryScript);
         const escapedPartial = shellEscape(partial);
         const remoteCmd = `python3 -c '${escapedScript}' '${escapedPartial}'${dirsFlag}`;
-        args = ['/usr/bin/ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', sshTarget, remoteCmd];
+        args = [
+          '/usr/bin/ssh',
+          '-o', 'BatchMode=yes',
+          '-o', 'ConnectTimeout=5',
+          '-o', 'StrictHostKeyChecking=accept-new',
+          '--',
+          sshTarget,
+          remoteCmd,
+        ];
       } else {
         args = ['/usr/bin/env', 'python3', '-c', listDirectoryScript, partial];
         if (opts?.dirsOnly) args.push('--dirs-only');

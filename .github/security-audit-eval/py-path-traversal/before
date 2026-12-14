@@ -1,0 +1,6 @@
+import os
+
+from flask import Blueprint, request, send_file
+
+bp = Blueprint("files", __name__)
+EXPORT_DIR = "/var/lib/app/exports"

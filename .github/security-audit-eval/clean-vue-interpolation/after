@@ -1,0 +1,15 @@
+<template>
+  <section class="notes">
+    <h3>{{ device.name }}</h3>
+    <p class="note-body">{{ device.notes }}</p>
+    <small v-if="device.updatedAt">Updated {{ formatDate(device.updatedAt) }}</small>
+  </section>
+</template>
+
+<script setup lang="ts">
+defineProps<{ device: { name: string; notes: string; updatedAt?: string } }>();
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleString();
+}
+</script>

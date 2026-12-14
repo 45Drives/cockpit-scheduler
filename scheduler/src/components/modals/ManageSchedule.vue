@@ -11,9 +11,9 @@
                     <div @click="clearSelectedInterval()" name="schedule-input"
                         class="border border-default rounded-md p-2 col-span-2 row-span-1 col-start-1 row-start-1 bg-accent grid grid-cols-1">
                         <div name="schedule-preset" class="col-span-1">
-                            <label for="schedule-preset-selection"
+                            <label :for="fieldId + '-preset'"
                                 class="block text-sm font-medium leading-6 text-default">Interval Preset</label>
-                            <select @click.stop id="task-template-selection" v-model="selectedPreset"
+                            <select @click.stop :id="fieldId + '-preset'" v-model="selectedPreset"
                                 name="task-template-selection"
                                 class="text-default bg-default mt-1 block w-full input-textlike sm:text-sm sm:leading-6">
                                 <option value="none">None</option>
@@ -36,14 +36,14 @@
                             <div v-if="showAdvanced" class="mt-2 border border-default rounded-md p-2 bg-well">
                                 <div class="flex flex-row justify-between items-center">
                                     <div class="flex flex-row items-center">
-                                        <label class="block text-sm leading-6 text-default">Cron Expression</label>
+                                        <label :for="fieldId + '-cron'" class="block text-sm leading-6 text-default">Cron Expression</label>
                                         <InfoTile class="ml-1"
                                             title="Enter a standard cron expression (minute hour day month day-of-week). Example: '0 2 * * Mon,Fri' for 2 AM on Mon and Fri. Fields are auto-populated below." />
                                     </div>
                                     <ExclamationCircleIcon v-if="cronErrorTag" class="mt-1 w-5 h-5 text-danger" />
                                 </div>
                                 <div class="flex gap-2 items-center">
-                                    <input @click.stop v-model="cronExpression" type="text" placeholder="M H D Mo DOW (e.g., 0 2 * * *)"
+                                    <input :id="fieldId + '-cron'" @click.stop v-model="cronExpression" type="text" placeholder="M H D Mo DOW (e.g., 0 2 * * *)"
                                         :class="[
                                         'my-1 block w-full text-default input-textlike bg-default',
                                         cronErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
@@ -61,13 +61,13 @@
                             <div name="hour">
                                 <div class="flex flex-row justify-between items-center">
                                     <div class="flex flex-row justify-between items-center">
-                                        <label class="block text-sm leading-6 text-default">Hour</label>
+                                        <label :for="fieldId + '-hour'" class="block text-sm leading-6 text-default">Hour</label>
                                         <InfoTile class="ml-1"
                                             title="Use * for every value. Use A/N for repeats (e.g., 0/4 = every 4 hours starting at 00). Use commas for lists (e.g., 0,15,30). Use double periods for ranges (e.g., 8..17)." />
                                     </div>
                                     <ExclamationCircleIcon v-if="hourErrorTag" class="mt-1 w-5 h-5 text-danger" />
                                 </div>
-                                <input @click.stop v-model="newInterval.hour!.value" type="text" placeholder="(0-23)"
+                                <input :id="fieldId + '-hour'" @click.stop v-model="newInterval.hour!.value" type="text" placeholder="(0-23)"
                                     :class="[
                                     'my-1 block w-full text-default input-textlike bg-default',
                                     hourErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
@@ -77,13 +77,13 @@
                             <div name="minute">
                                 <div class="flex flex-row justify-between items-center">
                                     <div class="flex flex-row justify-between items-center">
-                                        <label class="block text-sm leading-6 text-default">Minute</label>
+                                        <label :for="fieldId + '-minute'" class="block text-sm leading-6 text-default">Minute</label>
                                         <InfoTile class="ml-1"
                                             title="Use * for every value. Use A/N for repeats (e.g., 0/4 = every 4 hours starting at 00). Use commas for lists (e.g., 0,15,30). Use double periods for ranges (e.g., 8..17)." />
                                     </div>
                                     <ExclamationCircleIcon v-if="minuteErrorTag" class="mt-1 w-5 h-5 text-danger" />
                                 </div>
-                                <input @click.stop v-model="newInterval.minute!.value" type="text" placeholder="(0-59)"
+                                <input :id="fieldId + '-minute'" @click.stop v-model="newInterval.minute!.value" type="text" placeholder="(0-59)"
                                     :class="[
                                     'my-1 block w-full text-default input-textlike bg-default',
                                     minuteErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
@@ -95,13 +95,13 @@
                                 <div name="day">
                                     <div class="flex flex-row justify-between items-center">
                                         <div class="flex flex-row justify-between items-center">
-                                            <label class="block text-sm leading-6 text-default">Day</label>
+                                            <label :for="fieldId + '-day'" class="block text-sm leading-6 text-default">Day</label>
                                             <InfoTile class="ml-1"
                                                 title="Use * for Every Value, X/N for Every Nth Value starting on Day X, Commas to specify separate values, Two periods to specify a range of values (2..8)." />
                                         </div>
                                         <ExclamationCircleIcon v-if="dayErrorTag" class="mt-1 w-5 h-5 text-danger" />
                                     </div>
-                                    <input @click.stop v-model="newInterval.day!.value" type="text" placeholder="(1-31)"
+                                    <input :id="fieldId + '-day'" @click.stop v-model="newInterval.day!.value" type="text" placeholder="(1-31)"
                                         :class="[
                                         'my-1 block w-full text-default input-textlike bg-default',
                                         dayErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
@@ -111,13 +111,13 @@
                                 <div name="month">
                                     <div class="flex flex-row justify-between items-center">
                                         <div class="flex flex-row justify-between items-center">
-                                            <label class="block text-sm leading-6 text-default">Month</label>
+                                            <label :for="fieldId + '-month'" class="block text-sm leading-6 text-default">Month</label>
                                             <InfoTile class="ml-1"
                                                 title="Use * for Every Value, Commas to specify separate values, Two periods to specify a range of values (2..8)." />
                                         </div>
                                         <ExclamationCircleIcon v-if="monthErrorTag" class="mt-1 w-5 h-5 text-danger" />
                                     </div>
-                                    <input @click.stop v-model="newInterval.month!.value" type="text"
+                                    <input :id="fieldId + '-month'" @click.stop v-model="newInterval.month!.value" type="text"
                                         placeholder="(1-12)" :class="[
                                         'my-1 block w-full text-default input-textlike bg-default',
                                         monthErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
@@ -127,13 +127,13 @@
                                 <div name="year">
                                     <div class="flex flex-row justify-between items-center">
                                         <div class="flex flex-row justify-between items-center">
-                                            <label class="block text-sm leading-6 text-default">Year</label>
+                                            <label :for="fieldId + '-year'" class="block text-sm leading-6 text-default">Year</label>
                                             <InfoTile class="ml-1"
                                                 title="Use * for Every Value, Commas to specify separate values, Two periods to specify a range of values (2..8)." />
                                         </div>
                                         <ExclamationCircleIcon v-if="yearErrorTag" class="mt-1 w-5 h-5 text-danger" />
                                     </div>
-                                    <input @click.stop v-model="newInterval.year!.value" type="text"
+                                    <input :id="fieldId + '-year'" @click.stop v-model="newInterval.year!.value" type="text"
                                         placeholder="(YYYY)" :class="[
                                         'my-1 block w-full text-default input-textlike bg-default',
                                         yearErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
@@ -143,38 +143,38 @@
                             </div>
 
                             <div name="dayOfWeek" class="col-span-2">
-                                <label class="block text-sm leading-6 text-default">Day of Week</label>
-                                <table class="w-full">
+                                <span :id="fieldId + '-days-label'" class="block text-sm leading-6 text-default">Day of Week</span>
+                                <table :aria-labelledby="fieldId + '-days-label'" class="w-full">
                                     <tr class="grid grid-cols-7">
                                         <td v-for="day in daysOfWeek" class="px-0.5 col-span-1">
-                                            <button @click.stop
+                                            <div @click.stop
                                                 class="flex items-center w-full h-full border border-default rounded-lg bg-default"
                                                 :class="daySelectedClass(day)">
-                                                <label :for="`${day}`"
+                                                <label :for="`${fieldId}-${day}`"
                                                     class="flex flex-col items-center whitespace-nowrap w-full p-1 px-1 text-sm gap-0.5 bg-default rounded-lg"
                                                     :class="daySelectedClass(day)">
                                                     <p class="w-full mt-0.5 text-sm text-default">{{ day }}</p>
-                                                    <input @click.stop :id="`${day}`" v-model="newInterval.dayOfWeek"
+                                                    <input @click.stop :id="`${fieldId}-${day}`" v-model="newInterval.dayOfWeek"
                                                         type="checkbox" :value="`${day}`" :name="`${day}`"
                                                         class="mb-0.5 w-4 h-4 text-success bg-well border-default rounded focus:ring-green-500 dark:focus:ring-green-600 dark:ring-offset-gray-800 focus:ring-2" />
                                                 </label>
-                                            </button>
+                                            </div>
                                         </td>
                                     </tr>
                                 </table>
                             </div>
                             <!-- Per-Interval Retention (ZFS Replication / Automated Snapshot) -->
                             <div v-if="isRetentionCapableTask" name="interval-retention" class="col-span-2 border border-default rounded-md p-2 mt-2 bg-well">
-                                <label class="block text-sm font-medium leading-6 text-default">Interval Retention Policy</label>
+                                <span class="block text-sm font-medium leading-6 text-default">Interval Retention Policy</span>
                                 <p class="text-xs text-muted mb-2">Snapshots taken by this interval are pruned once they exceed this age. Leave at 0 to keep them forever.</p>
                                 <div class="grid gap-2" :class="isReplicationTask ? 'grid-cols-2' : 'grid-cols-1'">
                                     <!-- Source Retention (replication only) -->
                                     <div v-if="isReplicationTask">
-                                        <label class="block text-xs font-medium text-default mb-1">Source Retention</label>
+                                        <label :for="fieldId + '-source-retention'" class="block text-xs font-medium text-default mb-1">Source Retention</label>
                                         <div class="flex gap-1">
-                                            <input @click.stop v-model.number="retentionSourceTime" type="number" min="0"
+                                            <input :id="fieldId + '-source-retention'" @click.stop v-model.number="retentionSourceTime" type="number" min="0"
                                                 class="w-20 text-default input-textlike bg-default" placeholder="0" />
-                                            <select @click.stop v-model="retentionSourceUnit"
+                                            <select aria-label="Source retention unit" @click.stop v-model="retentionSourceUnit"
                                                 class="text-default bg-default input-textlike text-sm grow">
                                                 <option value="minutes">Minutes</option>
                                                 <option value="hours">Hours</option>
@@ -187,11 +187,11 @@
                                     </div>
                                     <!-- Destination Retention (replication) / Retention (autosnap) -->
                                     <div>
-                                        <label class="block text-xs font-medium text-default mb-1">{{ isReplicationTask ? 'Destination Retention' : 'Retention' }}</label>
+                                        <label :for="fieldId + '-destination-retention'" class="block text-xs font-medium text-default mb-1">{{ isReplicationTask ? 'Destination Retention' : 'Retention' }}</label>
                                         <div class="flex gap-1">
-                                            <input @click.stop v-model.number="retentionDestTime" type="number" min="0"
+                                            <input :id="fieldId + '-destination-retention'" @click.stop v-model.number="retentionDestTime" type="number" min="0"
                                                 class="w-20 text-default input-textlike bg-default" placeholder="0" />
-                                            <select @click.stop v-model="retentionDestUnit"
+                                            <select :aria-label="isReplicationTask ? 'Destination retention unit' : 'Retention unit'" @click.stop v-model="retentionDestUnit"
                                                 class="text-default bg-default input-textlike text-sm grow">
                                                 <option value="minutes">Minutes</option>
                                                 <option value="hours">Hours</option>
@@ -221,7 +221,7 @@
 
                     <div @click="clearSelectedInterval()" name="schedule-preview"
                         class="col-start-1 row-start-2 border border-default rounded-md p-2 col-span-1 bg-accent max-h-[32rem] overflow-hidden">
-                        <label class="block text-sm font-medium leading-6 text-default">Interval Preview</label>
+                        <span class="block text-sm font-medium leading-6 text-default">Interval Preview</span>
                         <div class="mt-1">
                             <CalendarComponent :key="calendarKey" :interval="newInterval!" />
                         </div>
@@ -231,8 +231,8 @@
                         class="col-start-2 row-start-2 border border-default rounded-md p-2 col-span-1 bg-accent max-h-[32rem] flex flex-col">
                         <div @click="clearSelectedInterval()" class="flex flex-col min-h-0 grow">
                             <div class="flex flex-row justify-between shrink-0">
-                                <label class="block text-sm font-medium leading-6 text-default whitespace-nowrap">
-                                    Current Intervals</label>
+                                <span class="block text-sm font-medium leading-6 text-default whitespace-nowrap">
+                                    Current Intervals</span>
                             </div>
                             <p class="text-xs text-muted mt-1 mb-1">Note: If multiple intervals overlap or multiple tasks share the same schedule, they may run simultaneously. Watch for resource conflicts with large transfers or heavy operations.</p>
                             <ul role="list" class="divide-y divide-default rounded-lg mt-2 overflow-y-auto min-h-0">
@@ -340,7 +340,7 @@
 
 </template>
 <script setup lang="ts">
-import { inject, reactive, ref, Ref, watch, onMounted, computed } from 'vue';
+import { inject, reactive, ref, Ref, watch, onMounted, computed, useId } from 'vue';
 import Modal from '../common/Modal.vue';
 import CalendarComponent from '../common/CalendarComponent.vue';
 import InfoTile from '../common/InfoTile.vue';
@@ -357,6 +357,7 @@ interface ManageScheduleProps {
 }
 
 const props = defineProps<ManageScheduleProps>();
+const fieldId = useId();
 const emit = defineEmits(['close']);
 
 const myScheduler = injectWithCheck(schedulerInjectionKey, "scheduler not provided!");

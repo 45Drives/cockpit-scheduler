@@ -118,6 +118,20 @@ def test_effective_mbuffer_block_uses_task_override_for_mbuffer(monkeypatch):
     assert process._effective_mbuffer_block() == "512k"
 
 
+def test_mbuffer_clamps_to_available_memory_not_total(monkeypatch):
+    monkeypatch.setattr(process, "_available_memory_bytes", lambda: 64 * 1024**2, raising=False)
+    cmd = process._build_mbuffer_cmd("1", "G")
+    assert int(cmd[cmd.index("-m") + 1]) == 8 * 1024**2
+
+
+def test_mbuffer_preserves_smaller_request_and_rejects_unusable_budget(monkeypatch):
+    monkeypatch.setattr(process, "_available_memory_bytes", lambda: 64 * 1024**2, raising=False)
+    assert process._build_mbuffer_cmd("2", "M")[4] == str(2 * 1024**2)
+    monkeypatch.setattr(process, "_available_memory_bytes", lambda: 1024, raising=False)
+    with pytest.raises(RuntimeError, match="available memory"):
+        process._build_mbuffer_cmd("1", "G")
+
+
 def test_estimate_send_size_adds_dry_run_flag(monkeypatch):
     seen = []
 

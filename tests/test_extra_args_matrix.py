@@ -130,7 +130,7 @@ def _node_can_strip_types():
     node = shutil.which("node")
     if not node:
         return False
-    out = subprocess.run([node, "-e", "process.stdout.write(process.versions.node)"], capture_output=True, text=True)
+    out = subprocess.run([node, "-e", "process.stdout.write(process.versions.node)"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
     try:
         major, minor = (int(x) for x in out.stdout.split(".")[:2])
     except ValueError:
@@ -141,12 +141,12 @@ def _node_can_strip_types():
 def _form_verdicts(cases):
     args = ["node"]
     major = int(subprocess.run(["node", "-e", "process.stdout.write(process.versions.node.split('.')[0])"],
-                               capture_output=True, text=True).stdout or 0)
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True).stdout or 0)
     if major < 23:
         args.append("--experimental-strip-types")
     proc = subprocess.run(
         args + [str(PARITY_SCRIPT)],
-        input=json.dumps(cases), capture_output=True, text=True, timeout=120,
+        input=json.dumps(cases), stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=120,
     )
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)

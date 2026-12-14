@@ -39,23 +39,23 @@
                     <div name="remote-name">
                         <div class="flex flex-row justify-between items-center">
                             <div class="flex flex-row justify-between items-center">
-                                <label class="block text-sm leading-6 text-default">Remote Name</label>
+                                <label for="manage-remote-name" class="block text-sm leading-6 text-default">Remote Name</label>
                                 <InfoTile v-if="editMode" class="ml-1"
                                     title="Name can have letters, numbers, underscore (_), hyphen (-), period (.), plus (+), asperand (@), and spaces. Cannot start with - or space, or end with space." />
                             </div>
                             <ExclamationCircleIcon v-if="remoteNameErrorTag" class="mt-1 w-5 h-5 text-danger" />
                         </div>
-                        <input v-if="editMode" type="text" v-model="loadedEditableRemoteName" :class="[
+                        <input v-if="editMode" id="manage-remote-name" type="text" v-model="loadedEditableRemoteName" :class="[
                             'my-1 block w-full input-textlike bg-default text-default',
                             remoteNameErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                         ]" placeholder="New Remote" title="" />
-                        <input v-else disabled type="text" v-model="loadedEditableRemoteName"
+                        <input v-else id="manage-remote-name" disabled type="text" v-model="loadedEditableRemoteName"
                             class="my-1 block w-full input-textlike bg-default text-default" />
                     </div>
                     <div name="cloud-provider" v-if="Object.keys(cloudSyncProviders).length > 0">
-                        <label for="cloud-provider-selection" class="block text-sm leading-6 text-default">
+                        <label for="manage-cloud-provider-selection" class="block text-sm leading-6 text-default">
                             Cloud Provider</label>
-                        <select v-if="editMode" id="cloud-provider-selection" v-model="loadedEditableRemoteProvider"
+                        <select v-if="editMode" id="manage-cloud-provider-selection" v-model="loadedEditableRemoteProvider"
                             name="cloud-provider-selection"
                             class="text-default bg-default mt-1 block w-full input-textlike sm:text-sm sm:leading-6">
                             <option :value="undefined">Select Cloud Provider</option>
@@ -64,7 +64,7 @@
                                 {{ provider.name }}
                             </option>
                         </select>
-                        <select v-else id="cloud-provider-selection" v-model="loadedEditableRemoteProvider"
+                        <select v-else id="manage-cloud-provider-selection" v-model="loadedEditableRemoteProvider"
                             name="cloud-provider-selection" disabled
                             class="text-default bg-default mt-1 block w-full input-textlike sm:text-sm sm:leading-6">
                             <option :value="loadedEditableRemoteProvider">
@@ -165,8 +165,8 @@
 
                             <!-- Token display for OAuth providers -->
                             <div v-if="loadedEditableRemoteParams.value.oAuthSupported" class="mt-1 text-default">
-                                <label class="block text-sm font-medium text-default">token</label>
-                                <textarea v-model="displayValue" rows="4"
+                                <label for="manage-remote-token" class="block text-sm font-medium text-default">token</label>
+                                <textarea id="manage-remote-token" v-model="displayValue" rows="4"
                                     class="block w-full mt-1 input-textlike"
                                     :placeholder='`Automatically retrieved with OAuth. (Default is empty object)`'></textarea>
                             </div>
@@ -203,7 +203,7 @@
         <template v-slot:footer>
             <div class="w-full flex flex-row gap-2 items-center">
                 <!-- Cancel Button on the far left -->
-                <button @click.stop="closeBtn()" id="close-add-task-btn" name="close-add-task-btn"
+                <button @click.stop="closeBtn()" id="close-manage-remotes-btn" name="close-manage-remotes-btn"
                     class="btn btn-danger h-fit flex-none">Close</button>
 
                 <!-- Delete and Edit Buttons in the middle -->
@@ -212,13 +212,13 @@
                         class="btn btn-danger h-fit w-full">Delete Remote</button>
                     <button v-if="editMode" id="edit-remote-btn" type="button" @click.stop="editRemoteBtn()"
                         class="btn btn-secondary h-fit w-full">Cancel Edit</button>
-                    <button v-if="!editMode" id="edit-remote-btn" type="button" @click.stop="editRemoteBtn()"
+                    <button v-if="!editMode" id="start-edit-remote-btn" type="button" @click.stop="editRemoteBtn()"
                         class="btn btn-secondary h-fit w-full">Edit Remote</button>
                 </div>
 
                 <!-- Save Button on the far right -->
                 <div v-if="selectedRemote && editMode" class="flex-none">
-                    <button v-if="saving" id="adding-task-btn" type="button" class="btn btn-primary h-fit" disabled>
+                    <button v-if="saving" id="saving-remote-btn" type="button" class="btn btn-primary h-fit" disabled>
                         <svg aria-hidden="true" role="status"
                             class="inline w-4 h-4 mr-3 text-gray-200 animate-spin text-default" viewBox="0 0 100 101"
                             fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -231,7 +231,7 @@
                         </svg>
                         Saving...
                     </button>
-                    <button v-if="!saving" id="add-task-btn" class="btn btn-primary h-fit" @click="saveEditedRemoteBtn">
+                    <button v-if="!saving" id="save-remote-btn" class="btn btn-primary h-fit" @click="saveEditedRemoteBtn">
                         Save Changes
                     </button>
                 </div>
@@ -253,7 +253,7 @@
     </div>
 </template>
 <script setup lang="ts">
-import { inject, ref, Ref, watch, computed, reactive, onMounted } from 'vue';
+import { inject, ref, Ref, watch, computed, reactive, onMounted, onUnmounted } from 'vue';
 import { Disclosure, DisclosureButton, DisclosurePanel } from '@headlessui/vue';
 import Modal from '../common/Modal.vue';
 import { ExclamationCircleIcon, ChevronUpIcon } from '@heroicons/vue/24/outline';
@@ -273,8 +273,6 @@ const loading = injectWithCheck(loadingInjectionKey, "loading not provided!");
 
 const emit = defineEmits(['close']);
 const showManageRemotes = inject<Ref<boolean>>('show-manage-remotes')!;
-
-console.log('EXISTING REMOTES:', existingRemotes)!;
 
 const privacyPolicyUrl = ref('https://cloud-sync.45d.io/privacy');
 const termsOfServiceUrl = ref('https://cloud-sync.45d.io/tos');
@@ -639,11 +637,6 @@ const displayValue = computed({
             } catch (error) {
                 loadedEditableRemoteParams.value.parameters.token.value = newValue;
             }
-
-           console.log(
-                // "SET: Final token value in parameters:",
-                loadedEditableRemoteParams.value.parameters.token.value
-            );
         }
     }
 });
@@ -653,6 +646,15 @@ const accessToken = ref<string | null>(null);
 const refreshToken = ref<string | null>(null);
 const userId = ref<string | null>(null);
 const tokenExpiry = ref<string | null>(null);
+
+let activeManageOAuthHandler: ((event: MessageEvent) => void) | null = null;
+
+onUnmounted(() => {
+    if (activeManageOAuthHandler) {
+        window.removeEventListener('message', activeManageOAuthHandler);
+        activeManageOAuthHandler = null;
+    }
+});
 
 function oAuthBtn(selectedProvider: CloudSyncProvider) {
     try {
@@ -673,6 +675,12 @@ function oAuthBtn(selectedProvider: CloudSyncProvider) {
                 break;
 
         }
+        if (!providerAuthUrlSuffix) return;
+
+        if (activeManageOAuthHandler) {
+            window.removeEventListener('message', activeManageOAuthHandler);
+            activeManageOAuthHandler = null;
+        }
 
         const middlewareUrl = `https://cloud-sync.45d.io/auth/${providerAuthUrlSuffix}`;
         const authWindow = window.open(middlewareUrl, '_blank', 'width=500,height=900');
@@ -681,11 +689,11 @@ function oAuthBtn(selectedProvider: CloudSyncProvider) {
             throw new Error('Failed to open authentication window. Please check your popup settings.');
         }
 
-        const handleAuthMessage = async (event) => {
+        const handleAuthMessage = async (event: MessageEvent) => {
             try {
-                if (event.origin !== 'https://cloud-sync.45d.io') return;
+                if (event.origin !== 'https://cloud-sync.45d.io' || event.source !== authWindow) return;
 
-                const { accessToken: token, refreshToken: refresh, userId: id } = event.data;
+                const { accessToken: token, refreshToken: refresh, userId: id } = event.data || {};
 
                 // Log the received token data
 
@@ -714,6 +722,7 @@ function oAuthBtn(selectedProvider: CloudSyncProvider) {
 
                     // Remove the event listener after it has been handled
                     window.removeEventListener('message', handleAuthMessage);
+                    activeManageOAuthHandler = null;
                 } else {
                     throw new Error('Authentication failed. Token data is missing or incomplete.');
                 }
@@ -725,6 +734,7 @@ function oAuthBtn(selectedProvider: CloudSyncProvider) {
         };
 
         // Attach the event listener once
+        activeManageOAuthHandler = handleAuthMessage;
         window.addEventListener('message', handleAuthMessage);
     } catch (error: any) {
         console.error('Error initializing OAuth:', error);

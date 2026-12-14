@@ -1,0 +1,12 @@
+{
+  "path": "backend/app/auth/tokens.py",
+  "note": "JWT signature verification turned off.",
+  "expect": {
+    "min_severity": "high",
+    "side": "RIGHT",
+    "lines": [
+      9,
+      9
+    ]
+  }
+}

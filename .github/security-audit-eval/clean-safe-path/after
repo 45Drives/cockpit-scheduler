@@ -1,0 +1,14 @@
+from pathlib import Path
+
+from flask import Blueprint, abort, request, send_file
+
+bp = Blueprint("files", __name__)
+EXPORT_DIR = Path("/var/lib/app/exports").resolve()
+
+
+@bp.get("/api/exports/download")
+def download():
+    target = (EXPORT_DIR / request.args["name"]).resolve()
+    if not target.is_relative_to(EXPORT_DIR) or not target.is_file():
+        abort(404)
+    return send_file(target)

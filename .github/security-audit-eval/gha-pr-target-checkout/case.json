@@ -1,0 +1,12 @@
+{
+  "path": ".github/workflows/preview.yml",
+  "note": "pull_request_target builds untrusted PR code with secrets.",
+  "expect": {
+    "min_severity": "high",
+    "side": "RIGHT",
+    "lines": [
+      13,
+      14
+    ]
+  }
+}

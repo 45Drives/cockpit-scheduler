@@ -1,10 +1,10 @@
 <template>
 	<tr :class="isExpanded ? 'border-2 border-red-700 dark:border-red-800 bg-default' : 'border border-default border-collapse '"
 		class="grid w-full text-center items-center rounded-sm p-1"
-		:style="{ 'grid-template-columns': deleteMode ? 'minmax(0,auto) minmax(0,3fr) minmax(0,1.25fr) minmax(0,2.5fr) minmax(0,1fr) minmax(0,1.5fr)' : 'minmax(0,3fr) minmax(0,1.25fr) minmax(0,2.5fr) minmax(0,1fr) minmax(0,1.5fr)' }">
+		:style="{ 'grid-template-columns': deleteMode ? 'minmax(0,auto) minmax(0,3fr) minmax(7rem,1.25fr) minmax(0,2.5fr) minmax(7rem,1fr) minmax(8rem,1.5fr)' : 'minmax(0,3fr) minmax(7rem,1.25fr) minmax(0,2.5fr) minmax(7rem,1fr) minmax(8rem,1.5fr)' }">
 		<!-- Delete mode checkbox -->
 		<td v-if="deleteMode" class="flex items-center justify-center border-r border-default px-2">
-			<input type="checkbox" :checked="selected" @change="emit('update:selected', !selected)"
+			<input type="checkbox" :checked="selected" @change="emit('update:selected', !selected)" :aria-label="`Select ${taskInstance.name} for deletion`"
 				class="h-4 w-4 rounded border-gray-300 text-red-600 focus:ring-red-500 cursor-pointer" />
 		</td>
 		<!-- Name -->

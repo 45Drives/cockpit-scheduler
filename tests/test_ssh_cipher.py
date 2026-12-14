@@ -8,18 +8,20 @@ import pytest
 from replication import ssh as ssh_module
 
 
-CIPHER_SCRIPT = (
+_SOURCE_CIPHER_SCRIPT = (
     Path(__file__).resolve().parents[1]
     / "scheduler"
     / "src"
     / "scripts"
     / "list-ssh-ciphers.py"
 )
+# `make install-remote` copies frontend helpers next to the installed tests.
+_INSTALLED_CIPHER_SCRIPT = Path(__file__).resolve().parent / "frontend-scripts" / "list-ssh-ciphers.py"
+CIPHER_SCRIPT = _SOURCE_CIPHER_SCRIPT if _SOURCE_CIPHER_SCRIPT.is_file() else _INSTALLED_CIPHER_SCRIPT
 
-# The probe script is bundled into the frontend, so it is absent on an installed appliance.
 requires_cipher_script = pytest.mark.skipif(
     not CIPHER_SCRIPT.is_file(),
-    reason="list-ssh-ciphers.py is only present in a source checkout",
+    reason="list-ssh-ciphers.py is absent from both the source tree and tests/frontend-scripts",
 )
 
 

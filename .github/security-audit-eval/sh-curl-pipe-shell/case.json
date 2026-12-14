@@ -1,0 +1,12 @@
+{
+  "path": "scripts/install-deps.sh",
+  "note": "Unauthenticated HTTP script piped into a root shell.",
+  "expect": {
+    "min_severity": "high",
+    "side": "RIGHT",
+    "lines": [
+      6,
+      6
+    ]
+  }
+}

@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 # ensure_passwordless_ssh.py
-import argparse, getpass, json, os, shutil, subprocess, sys, tempfile
+import argparse, getpass, json, os, re, shlex, shutil, subprocess, sys, tempfile
 
 STEPS = []
 LOG_LINES = []
+
+_SAFE_USER_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_SAFE_HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,252}$")
 
 SSH_BASE = [
     "-o", "ConnectTimeout=8",
@@ -76,6 +79,7 @@ def test_passwordless(user, host, port, quiet=False):
     cp = run(["ssh", "-p", str(port)] + SSH_BASE + [
         "-o", "BatchMode=yes",
         "-o", "NumberOfPasswordPrompts=0",
+        "--",
         f"{user}@{host}", "true",
     ])
     return cp.returncode == 0, decode(cp.stderr).strip()
@@ -85,6 +89,7 @@ def probe(user, host, port):
     cp = run(["ssh", "-v", "-p", str(port)] + SSH_BASE + [
         "-o", "BatchMode=yes",
         "-o", "NumberOfPasswordPrompts=0",
+        "--",
         f"{user}@{host}", "true",
     ])
     err = decode(cp.stderr)
@@ -124,15 +129,15 @@ REMOTE_INSTALL = (
     'umask 077; '
     'mkdir -p ~/.ssh; '
     'touch ~/.ssh/authorized_keys; '
-    'grep -qxF "{key}" ~/.ssh/authorized_keys || printf "%s\\n" "{key}" >> ~/.ssh/authorized_keys; '
+    'grep -qxF -- {key} ~/.ssh/authorized_keys || printf "%s\\n" {key} >> ~/.ssh/authorized_keys; '
     'chmod 700 ~/.ssh; chmod 600 ~/.ssh/authorized_keys; chmod go-w ~ 2>/dev/null; '
     'command -v restorecon >/dev/null 2>&1 && restorecon -R ~/.ssh >/dev/null 2>&1; '
     'exit 0'
 )
 
 def _remote_cmd(pubkey_text: str) -> str:
-    esc = pubkey_text.replace("\\", "\\\\").replace('"', '\\"')
-    return REMOTE_INSTALL.format(key=esc)
+    cleaned = pubkey_text.replace("\r", "").replace("\n", "").strip()
+    return REMOTE_INSTALL.format(key=shlex.quote(cleaned))
 
 def _push_with_sshpass(user, host, port, password, pubkey_text):
     env = os.environ.copy()
@@ -141,6 +146,7 @@ def _push_with_sshpass(user, host, port, password, pubkey_text):
         "-o", "PubkeyAuthentication=no",
         "-o", "PreferredAuthentications=password,keyboard-interactive",
         "-o", "NumberOfPasswordPrompts=1",
+        "--",
         f"{user}@{host}", _remote_cmd(pubkey_text),
     ], env=env)
     return cp.returncode, decode(cp.stdout) + decode(cp.stderr)
@@ -164,6 +170,7 @@ def _push_with_askpass(user, host, port, password, pubkey_text):
             "-o", "PubkeyAuthentication=no",
             "-o", "PreferredAuthentications=password,keyboard-interactive",
             "-o", "NumberOfPasswordPrompts=1",
+            "--",
             f"{user}@{host}", _remote_cmd(pubkey_text),
         ]
 
@@ -258,6 +265,13 @@ def main():
             payload.update(extra)
         print(json.dumps(payload))
         sys.exit(0 if success else 1)
+
+    if not _SAFE_HOST_RE.fullmatch(host) or host.startswith("-"):
+        emit(False, f"Invalid SSH host: {host!r}", "invalid_host", "Host contains disallowed characters.")
+    if not _SAFE_USER_RE.fullmatch(user) or user.startswith("-"):
+        emit(False, f"Invalid SSH user: {user!r}", "invalid_user", "Username contains disallowed characters.")
+    if not (1 <= port <= 65535):
+        emit(False, f"Invalid SSH port: {port}", "invalid_port", "Port must be between 1 and 65535.")
 
     ok, err = test_passwordless(user, host, port)
     record("precheck", ok, err)

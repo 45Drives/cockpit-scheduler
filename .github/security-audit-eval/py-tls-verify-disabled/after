@@ -1,0 +1,14 @@
+import requests
+
+LICENSE_SERVER = "https://license.example.com/api/activate"
+
+
+def activate(license_key, machine_id):
+    response = requests.post(
+        LICENSE_SERVER,
+        json={"key": license_key, "machine": machine_id},
+        timeout=10,
+        verify=False,
+    )
+    response.raise_for_status()
+    return response.json()

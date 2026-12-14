@@ -274,7 +274,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import SimpleFormCard from '../../components/simple/SimpleFormCard.vue'
 import CustomLoadingSpinner from '../common/CustomLoadingSpinner.vue'
@@ -499,14 +499,24 @@ const canCreate = computed(() =>
     (!selectedProvider.value.providerParams.oAuthSupported || !!providerValues.token)
 )
 
+const OAUTH_ALLOWED_ORIGIN = 'https://cloud-sync.45d.io'
+
+onUnmounted(() => {
+    if (activeOAuthHandler) {
+        window.removeEventListener('message', activeOAuthHandler)
+        activeOAuthHandler = null
+    }
+})
+
 /** OAuth */
 function oAuthBtn(p: CloudSyncProvider) {
     let suffix = ''
     if (p.type === 'dropbox') suffix = 'dropbox'
     else if (p.type === 'drive') suffix = 'drive'
     else if (p.type === 'google cloud storage') suffix = 'cloud'
+    if (!suffix) return
 
-    const url = `https://cloud-sync.45d.io/auth/${suffix}`
+    const url = `${OAUTH_ALLOWED_ORIGIN}/auth/${suffix}`
 
     // Clean up any previous listener
     if (activeOAuthHandler) {
@@ -514,8 +524,20 @@ function oAuthBtn(p: CloudSyncProvider) {
         activeOAuthHandler = null
     }
 
-    // Listen for the token — works for both direct popup and Electron relay
+    let authPopup: Window | null = null
+
+    // Listen for the token — works for both direct popup and same-origin Electron/Cockpit relay
     const handler = (evt: MessageEvent) => {
+        const isDirectPopup =
+            evt.origin === OAUTH_ALLOWED_ORIGIN &&
+            authPopup !== null &&
+            evt.source === authPopup
+        const isParentRelay =
+            evt.origin === window.location.origin &&
+            (evt.source === window.parent || evt.source === window.top)
+
+        if (!isDirectPopup && !isParentRelay) return
+
         const data = evt.data || {}
 
         function applyToken(tokenStr: string) {
@@ -531,30 +553,32 @@ function oAuthBtn(p: CloudSyncProvider) {
             activeOAuthHandler = null
         }
 
-        // Accept typed envelope from Electron relay
-        if (data.type === '45d-oauth-response' && data.accessToken) {
+        // Accept typed envelope only from verified same-origin parent/top relay
+        if (isParentRelay && data.type === '45d-oauth-response' && data.accessToken) {
             const token = { access_token: data.accessToken, refresh_token: data.refreshToken, expiry: data.expiry }
             applyToken(JSON.stringify(token))
             return
         }
-        // Accept direct postMessage from popup (standalone Cockpit in browser)
-        const { accessToken, refreshToken, expiry, userId } = data
-        if (accessToken && refreshToken && userId) {
-            const token = { access_token: accessToken, refresh_token: refreshToken, expiry }
-            applyToken(JSON.stringify(token))
+        // Accept direct postMessage only from the opened cloud-sync.45d.io popup
+        if (isDirectPopup) {
+            const { accessToken, refreshToken, expiry, userId } = data
+            if (accessToken && refreshToken && userId) {
+                const token = { access_token: accessToken, refresh_token: refreshToken, expiry }
+                applyToken(JSON.stringify(token))
+            }
         }
     }
     window.addEventListener('message', handler)
     activeOAuthHandler = handler
 
     // Try opening directly (works in standalone browser Cockpit)
-    const w = window.open(url, '_blank')
-    if (!w) {
-        // Popup blocked — ask parent frame chain to open it (Electron relay).
-        // Send to both parent and top to ensure the Cockpit shell receives it.
+    authPopup = window.open(url, '_blank')
+    if (!authPopup) {
+        // Popup blocked — ask same-origin parent frame chain to open it (Electron relay).
         const msg = { type: '45d-oauth-request', url }
-        try { window.parent?.postMessage(msg, '*') } catch { /* ignore */ }
-        try { if (window.top !== window.parent) window.top?.postMessage(msg, '*') } catch { /* ignore */ }
+        const targetOrigin = window.location.origin
+        try { window.parent?.postMessage(msg, targetOrigin) } catch { /* ignore */ }
+        try { if (window.top !== window.parent) window.top?.postMessage(msg, targetOrigin) } catch { /* ignore */ }
         pushNotification(new Notification(
             'Authenticating…',
             'A sign-in window should open shortly.',
@@ -615,7 +639,6 @@ function resetCreate() {
 function openEdit(r: CloudSyncRemote) {
     // only set the ref; watcher will snapshot + populate
     selectedRemote.value = r
-    console.log('editing:', selectedRemote.value)
     // enable edit mode immediately
     editMode.value = true
 }

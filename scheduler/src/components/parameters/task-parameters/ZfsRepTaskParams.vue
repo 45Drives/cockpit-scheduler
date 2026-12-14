@@ -20,7 +20,7 @@
                 <CustomLoadingSpinner :width="'w-5'" :height="'h-5'" :baseColor="'text-gray-200'" :fillColor="'fill-gray-500'" />
                 <span class="text-sm text-muted">Loading pools…</span>
             </div>
-            <select v-else v-model="sourcePool" :class="[
+            <select v-else v-model="sourcePool" aria-label="Source Pool" :class="[
                 'mt-1 block w-full input-textlike text-sm bg-default text-default rounded-md',
                 sourcePoolErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
             ]">
@@ -33,7 +33,7 @@
                 <CustomLoadingSpinner :width="'w-5'" :height="'h-5'" :baseColor="'text-gray-200'" :fillColor="'fill-gray-500'" />
                 <span class="text-sm text-muted">Loading datasets…</span>
             </div>
-            <select v-else v-model="sourceDataset" :disabled="!sourcePool" :class="[
+            <select v-else v-model="sourceDataset" aria-label="Source Dataset (Folder)" :disabled="!sourcePool" :class="[
                 'mt-1 block w-full input-textlike text-sm bg-default text-default rounded-md',
                 sourceDatasetErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
             ]">
@@ -69,7 +69,7 @@
             <div class="grid grid-cols-3 gap-2">
                 <div>
                     <label class="block text-sm text-default">Server address <span class="text-danger">*</span></label>
-                    <input type="text" v-model="destHost" @input="debouncedDestHostChange()"
+                    <input type="text" v-model="destHost" aria-label="Server address" @input="debouncedDestHostChange()"
                         @blur="commitDestHostChange()" @keyup.enter="commitDestHostChange()" :class="[
                         'mt-1 block w-full input-textlike text-sm bg-default text-default',
                         destHostErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
@@ -77,7 +77,7 @@
                 </div>
                 <div>
                     <label class="block text-sm text-default">User <span class="text-danger">*</span></label>
-                    <input type="text" v-model="destUser"
+                    <input type="text" v-model="destUser" aria-label="User"
                         class="mt-1 block w-full input-textlike text-sm bg-default text-default"
                         placeholder="root (default)" :disabled="!destHost" />
                 </div>
@@ -142,7 +142,7 @@
                 <CustomLoadingSpinner :width="'w-5'" :height="'h-5'" :baseColor="'text-gray-200'" :fillColor="'fill-gray-500'" />
                 <span class="text-sm text-muted">Loading backup server pools…</span>
             </div>
-            <select v-else-if="!destSelectionBlocked" v-model="destPool" :disabled="!destHost" :class="[
+            <select v-else-if="!destSelectionBlocked" v-model="destPool" aria-label="Destination Pool" :disabled="!destHost" :class="[
                 'mt-1 block w-full input-textlike text-sm bg-default text-default rounded-md',
                 destPoolErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
             ]">
@@ -159,16 +159,16 @@
             <div v-else>
                 <div class="flex items-center gap-2 mb-1">
                     <label class="text-xs text-muted">Use existing dataset?</label>
-                    <input type="checkbox" v-model="useExistingDest" class="h-3.5 w-3.5 rounded" />
+                    <input type="checkbox" v-model="useExistingDest" aria-label="Use existing dataset?" class="h-3.5 w-3.5 rounded" />
                 </div>
-                <select v-if="useExistingDest" v-model="destDataset" :disabled="!destPool" :class="[
+                <select v-if="useExistingDest" v-model="destDataset" aria-label="Destination Dataset" :disabled="!destPool" :class="[
                     'mt-1 block w-full input-textlike text-sm bg-default text-default rounded-md',
                     destDatasetErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                 ]">
                     <option value="">{{ destPool ? 'Select a dataset' : 'Pick a pool first' }}</option>
                     <option v-for="ds in destDatasets" :key="ds" :value="ds">{{ ds }}</option>
                 </select>
-                <input v-else type="text" v-model="destDataset" :disabled="!destPool" :class="[
+                <input v-else type="text" v-model="destDataset" aria-label="Destination Dataset" :disabled="!destPool" :class="[
                     'mt-1 block w-full input-textlike text-sm bg-default text-default',
                     customDestDatasetErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                 ]" placeholder="New dataset name (created on first run)" />
@@ -235,7 +235,7 @@
                 <label class="-mt-1 block text-base leading-6 text-default">{{ sourceCardLabel }}</label>
                 <div class="mt-1 flex flex-col items-center text-center">
                     <label class="block text-xs text-default">Custom</label>
-                    <input type="checkbox" v-model="useCustomSource" class="h-4 w-4 rounded" />
+                    <input type="checkbox" v-model="useCustomSource" aria-label="Custom source" class="h-4 w-4 rounded" />
                 </div>
             </div>
 
@@ -257,14 +257,14 @@
                 </div>
 
                 <div v-if="useCustomSource">
-                    <input type="text" v-model="sourcePool" :disabled="sourcePoolDisabled" :class="[
+                    <input type="text" v-model="sourcePool" aria-label="Source Pool" :disabled="sourcePoolDisabled" :class="[
                         'mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default',
                         customSrcPoolErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                     ]" :placeholder="sourcePoolDisabled ? 'Enter a Host first' : 'Select a Pool'" />
                 </div>
 
                 <div v-else>
-                    <select v-model="sourcePool" :disabled="sourcePoolDisabled" :class="[
+                    <select v-model="sourcePool" aria-label="Source Pool" :disabled="sourcePoolDisabled" :class="[
                         'text-default bg-default mt-1 block w-full input-textlike sm:text-sm sm:leading-6',
                         sourcePoolErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                     ]">
@@ -285,14 +285,14 @@
                 </div>
 
                 <div v-if="useCustomSource">
-                    <input type="text" v-model="sourceDataset" :disabled="!sourcePool || sourcePoolDisabled" :class="[
+                    <input type="text" v-model="sourceDataset" aria-label="Source Dataset" :disabled="!sourcePool || sourcePoolDisabled" :class="[
                         'mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default',
                         customSrcDatasetErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                     ]" :placeholder="sourcePool ? 'Specify Dataset' : 'Select a Pool first'" />
                 </div>
 
                 <div v-else>
-                    <select v-model="sourceDataset" :disabled="!sourcePool || sourcePoolDisabled" :class="[
+                    <select v-model="sourceDataset" aria-label="Source Dataset" :disabled="!sourcePool || sourcePoolDisabled" :class="[
                         'text-default bg-default mt-1 block w-full input-textlike sm:text-sm sm:leading-6',
                         sourceDatasetErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                     ]">
@@ -316,7 +316,7 @@
                     <label v-else class="block text-sm leading-6 text-default">
                         Direction - Push
                     </label>
-                    <Switch v-model="directionSwitched"
+                    <Switch v-model="directionSwitched" aria-label="Replication direction"
                         :class="[directionSwitched ? 'bg-secondary' : 'bg-well', 'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-slate-600 focus:ring-offset-2']">
                         <span class="sr-only">Use setting</span>
                         <span aria-hidden="true"
@@ -355,7 +355,7 @@
                 <label class="-mt-1 block text-base leading-6 text-default">{{ targetCardLabel }}</label>
                 <div class="mt-1 flex items-center gap-4">
                     <label class="block text-xs text-default">Existing Dataset</label>
-                    <input type="checkbox" v-model="useExistingDest" class="h-4 w-4 rounded" />
+                    <input type="checkbox" v-model="useExistingDest" aria-label="Existing Dataset" class="h-4 w-4 rounded" />
                 </div>
             </div>
 
@@ -376,7 +376,7 @@
                         class="mt-1 w-5 h-5 text-danger" />
                 </div>
 
-                <select v-model="destPool" :disabled="destPoolDisabled" :class="[
+                <select v-model="destPool" aria-label="Destination Pool" :disabled="destPoolDisabled" :class="[
                     'text-default bg-default mt-1 block w-full input-textlike sm:text-sm sm:leading-6',
                     destPoolErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                 ]">
@@ -396,7 +396,7 @@
                 </div>
 
                 <div v-if="useExistingDest">
-                    <select v-model="destDataset" :class="[
+                    <select v-model="destDataset" aria-label="Destination Dataset" :class="[
                         'text-default bg-default mt-1 block w-full input-textlike sm:text-sm sm:leading-6',
                         destDatasetErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                     ]" :disabled="!destPool || destPoolDisabled">
@@ -418,7 +418,7 @@
 
                 <div v-else>
                     <div class="flex flex-row justify-between items-center w-full flex-grow">
-                        <input type="text" v-model="destDataset" :class="[
+                        <input type="text" v-model="destDataset" aria-label="Destination Dataset" :class="[
                             'mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default',
                             customDestDatasetErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                         ]" placeholder="Specify new dataset path to create on first run" />
@@ -426,7 +426,7 @@
                         <div v-if="showCreateTargetDataset"
                             class="m-1 flex flex-col items-center text-center flex-shrink">
                             <label class="block text-xs text-default">Create</label>
-                            <input type="checkbox" v-model="makeNewDestDataset" class="h-4 w-4 rounded" />
+                            <input type="checkbox" v-model="makeNewDestDataset" aria-label="Create destination dataset" class="h-4 w-4 rounded" />
                         </div>
                     </div>
                 </div>
@@ -490,7 +490,7 @@
                         <InfoTile class="ml-1"
                             :title="`WARNING: This will destroy ALL existing snapshots on the destination dataset before performing a complete full send. The flag is automatically cleared after a successful transfer. Use this to re-seed the destination after pool recovery or data loss.`" />
                     </label>
-                    <input type="checkbox" v-model="forceFullSend" class="h-4 w-4 rounded" />
+                    <input type="checkbox" v-model="forceFullSend" aria-label="Force full resync (next run only)" class="h-4 w-4 rounded" />
                 </div>
                 <p class="mt-1 text-xs text-red-400">
                     Destroys all snapshots on the destination and performs a non-incremental full send
@@ -502,7 +502,7 @@
         <!-- TOP RIGHT -->
         <div name="destination-ssh-data" class="border border-default rounded-md p-2 col-span-1 bg-accent h-full">
             <div class="grid grid-cols-2">
-                <label class="mt-1 col-span-1 block text-base leading-6 text-default">Select Transfer Method</label>
+                <label for="method" class="mt-1 col-span-1 block text-base leading-6 text-default">Select Transfer Method</label>
                 <select v-model="transferMethod" :disabled="!hasRemoteEndpoint"
                     class="text-default bg-default mt-0 block w-full input-textlike sm:text-sm sm:leading-6"
                     id="method">
@@ -511,6 +511,10 @@
                     <option value="mbuffer">mBuffer</option>
                 </select>
             </div>
+            <p v-if="hasRemoteEndpoint && (transferMethod === 'netcat' || transferMethod === 'mbuffer')"
+                role="status" class="mt-1.5 text-xs text-amber-700 dark:text-yellow-400">
+                Security notice: {{ transferMethod === 'netcat' ? 'Netcat' : 'mBuffer' }} transfers bulk ZFS streams over an unencrypted, unauthenticated TCP port. Use only on an isolated/trusted network or VPN, or choose SSH for encrypted and authenticated transfers.
+            </p>
 
             <div class="grid grid-cols-2 mt-2">
                 <label class="mt-1 col-span-1 block text-base leading-6 text-default">{{ remoteEndpointLabel }}</label>
@@ -541,7 +545,7 @@
                     <label class="block text-sm leading-6 text-default">Host</label>
                     <ExclamationCircleIcon v-if="destHostErrorTag" class="mt-1 w-5 h-5 text-danger" />
                 </div>
-                <input type="text" v-model="destHost" @input="debouncedDestHostChange()"
+                <input type="text" v-model="destHost" aria-label="Host" @input="debouncedDestHostChange()"
                     @blur="commitDestHostChange()" @keyup.enter="commitDestHostChange()" :class="[
                     'mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default',
                     destHostErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
@@ -550,7 +554,7 @@
 
             <div name="destination-user" class="mt-1">
                 <label class="block text-sm leading-6 text-default">User</label>
-                <input :disabled="remoteFieldsDisabled" type="text" v-model="destUser"
+                <input :disabled="remoteFieldsDisabled" type="text" v-model="destUser" aria-label="User"
                     class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                     placeholder="'root' is default" />
             </div>
@@ -561,7 +565,7 @@
                     <ExclamationCircleIcon v-if="netCatPortError" class="mt-1 w-5 h-5 text-danger" />
                 </div>
 
-                <input :disabled="remoteFieldsDisabled" type="number" v-model="destPort" :class="[
+                <input :disabled="remoteFieldsDisabled" type="number" v-model="destPort" aria-label="Port" :class="[
                     netCatPortError ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : '',
                     'text-default bg-default mt-1 block w-full input-textlike sm:text-sm sm:leading-6'
                 ]" min="0" max="65535"
@@ -571,7 +575,7 @@
 
             <div v-if="transferMethod === 'mbuffer' && isPull" name="mbuffer-callback-host" class="mt-1">
                 <label class="block text-sm leading-6 text-default">mBuffer Callback Host (Optional)</label>
-                <input :disabled="remoteFieldsDisabled" type="text" v-model="mbufferCallbackHost"
+                <input :disabled="remoteFieldsDisabled" type="text" v-model="mbufferCallbackHost" aria-label="mBuffer Callback Host (Optional)"
                     class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                     placeholder="Leave blank to auto-detect via SSH client source IP" />
                 <p class="mt-1 text-xs text-muted">
@@ -589,7 +593,7 @@
                     <ExclamationCircleIcon v-if="sshCipherUnsupportedLocally || sshCipherUnsupportedRemotely"
                         class="mt-1 w-5 h-5 text-danger" />
                 </div>
-                <select v-model="sshCipher" :class="[
+                <select v-model="sshCipher" aria-label="SSH Cipher" :class="[
                     'text-default bg-default mt-1 block w-full input-textlike sm:text-sm sm:leading-6',
                     (sshCipherUnsupportedLocally || sshCipherUnsupportedRemotely) ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                 ]" id="ssh-cipher">
@@ -627,7 +631,7 @@
                         <InfoTile class="ml-1"
                             :title="`Adds zfs send -w (ZFS treats it as also including -L, -c and -e). Sends the stream exactly as stored, preserving source encryption. For recursive hierarchies containing encrypted datasets, pick one strategy and stay with it: mixing raw and non-raw sends in the same incremental chain breaks the chain.`" />
                     </label>
-                    <input type="checkbox" v-model="sendRaw" @change="handleCheckboxChange('sendRaw')"
+                    <input type="checkbox" v-model="sendRaw" aria-label="Send Raw" @change="handleCheckboxChange('sendRaw')"
                         class=" h-4 w-4 rounded" />
                 </div>
                 <div name="send-opt-compressed" class="flex flex-row items-center gap-2 mt-1 col-span-1">
@@ -636,7 +640,7 @@
                         <InfoTile class="ml-1"
                             :title="`Adds zfs send -L -c: blocks larger than 128K are sent whole, and data is sent as it is compressed on disk instead of being decompressed and recompressed. -e is not added because encrypted destinations reject it; add it under Extra ZFS Arguments if the destination is not encrypted.`" />
                     </label>
-                    <input type="checkbox" v-model="sendCompressed" @change="handleCheckboxChange('sendCompressed')"
+                    <input type="checkbox" v-model="sendCompressed" aria-label="Send Compressed" @change="handleCheckboxChange('sendCompressed')"
                         class=" h-4 w-4 rounded" />
                 </div>
             </div>
@@ -646,7 +650,7 @@
                     <InfoTile class="ml-1"
                         :title="`Adds zfs send -R: sends every child dataset along with dataset properties (so -p is not needed).`" />
                 </label>
-                <input type="checkbox" v-model="sendRecursive" class="h-4 w-4 rounded" />
+                <input type="checkbox" v-model="sendRecursive" aria-label="Send Recursive" class="h-4 w-4 rounded" />
             </div>
             <p v-if="showRecursiveHistoryRecommendation" class="mt-1 text-xs text-yellow-500">
                 Recommendation: if this destination should preserve restore history, enable Include Intermediate
@@ -658,7 +662,7 @@
                     <InfoTile class="ml-1"
                         :title="`Incremental sends use zfs send -I (every snapshot in between) instead of -i (only the newest). Has no effect on a full send.`" />
                 </label>
-                <input type="checkbox" v-model="includeIntermediateSnapshots" class="h-4 w-4 rounded" />
+                <input type="checkbox" v-model="includeIntermediateSnapshots" aria-label="Include Intermediate Snapshots" class="h-4 w-4 rounded" />
             </div>
             <p class="text-xs text-muted">
                 Replicate every snapshot created since the last common snapshot. Disable to send only the newest
@@ -683,16 +687,16 @@
                             <InfoTile class="ml-1"
                                 :title="`Only changes the snapshot name (CustomName + timestamp instead of TaskName + timestamp). Adds no zfs flags.`" />
                         </label>
-                        <input type="checkbox" v-model="useCustomName" class=" h-4 w-4 rounded" />
+                        <input type="checkbox" v-model="useCustomName" aria-label="Use custom snapshot name" class=" h-4 w-4 rounded" />
                     </div>
                     <ExclamationCircleIcon v-if="customNameErrorTag" class="mt-2 w-5 h-5 text-danger" />
                 </div>
                 <div name="custom-snapshot-name-field" class="mt-1">
-                    <input v-if="useCustomName" type="text" v-model="customName" :class="[
+                    <input v-if="useCustomName" type="text" v-model="customName" aria-label="Custom snapshot name" :class="[
                         'mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default',
                         customNameErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                     ]" placeholder="Name is CustomName + Timestamp" />
-                    <input v-else disabled type="text" v-model="customName"
+                    <input v-else disabled type="text" v-model="customName" aria-label="Custom snapshot name"
                         class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                         placeholder="Name is TaskName + Timestamp" />
                 </div>
@@ -704,14 +708,14 @@
                         <InfoTile class="ml-1"
                             :title="`Memory buffer between zfs send and zfs receive (mbuffer -m), used on both ends when the remote host has mbuffer. Adds no zfs flags.`" />
                     </label>
-                    <input :disabled="remoteFieldsDisabled" type="number" v-model="mbufferSize" min="1"
+                    <input :disabled="remoteFieldsDisabled" type="number" v-model="mbufferSize" aria-label="mBuffer Size (Remote)" min="1"
                         class="mt-0.5 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                         placeholder="1" />
                 </div>
                 <div name="send-opt-mbuffer" class="col-span-1">
                     <div name="send-opt-mbuffer-unit">
                         <label class="block text-sm leading-6 text-default">mBuffer Unit (Remote)</label>
-                        <select :disabled="remoteFieldsDisabled" v-model="mbufferUnit"
+                        <select :disabled="remoteFieldsDisabled" v-model="mbufferUnit" aria-label="mBuffer Unit (Remote)"
                             class="text-default bg-default mt-0.5 block w-full input-textlike sm:text-sm sm:leading-6">
                             <option value="b">b</option>
                             <option value="k">k</option>
@@ -724,14 +728,14 @@
             <div v-if="transferMethod === 'mbuffer'" class="grid grid-cols-2 mt-2">
                 <div name="send-opt-mbuffer-block" class="col-span-1">
                     <label class="block text-sm leading-6 text-default">mBuffer Block Size</label>
-                    <input :disabled="remoteFieldsDisabled" type="number" v-model="mbufferBlockSize" min="1"
+                    <input :disabled="remoteFieldsDisabled" type="number" v-model="mbufferBlockSize" aria-label="mBuffer Block Size" min="1"
                         class="mt-0.5 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default"
                         placeholder="256" />
                 </div>
                 <div name="send-opt-mbuffer-block" class="col-span-1">
                     <div name="send-opt-mbuffer-block-unit">
                         <label class="block text-sm leading-6 text-default">mBuffer Block Unit</label>
-                        <select :disabled="remoteFieldsDisabled" v-model="mbufferBlockUnit"
+                        <select :disabled="remoteFieldsDisabled" v-model="mbufferBlockUnit" aria-label="mBuffer Block Unit"
                             class="text-default bg-default mt-0.5 block w-full input-textlike sm:text-sm sm:leading-6">
                             <option value="b">b</option>
                             <option value="k">k</option>
@@ -755,7 +759,7 @@
                     <InfoTile class="ml-1"
                         :title="`If a resumed transfer receives no data for this many seconds, it will be aborted so the next scheduled run can retry. Set to 0 to disable stall detection. Default: 3600 (1 hour).`" />
                 </label>
-                <input type="number" v-model.number="resumeStallTimeout" min="0" step="60"
+                <input type="number" v-model.number="resumeStallTimeout" aria-label="Resume stall timeout" min="0" step="60"
                     class="w-24 text-default input-textlike sm:text-sm sm:leading-6 bg-default" placeholder="3600" />
             </div>
             <p class="mt-1 text-xs text-muted">
@@ -769,7 +773,7 @@
                     <InfoTile class="ml-1"
                         :title="`A partly-received stream leaves a resume token behind. If resuming from it fails, this discards the token so the next run can start cleanly instead of retrying a resume that will keep failing.`" />
                 </label>
-                <input type="checkbox" v-model="resumeFailAllowOverwrite" class="h-4 w-4 rounded" />
+                <input type="checkbox" v-model="resumeFailAllowOverwrite" aria-label="On resume failure, clear token and continue" class="h-4 w-4 rounded" />
             </div>
             <p class="mt-1 text-xs text-muted">
                 If resuming fails, clear the token and continue with normal replication. An interrupted
@@ -795,7 +799,7 @@
                     </label>
                     <ExclamationCircleIcon v-if="extraSendArgsErrorTag" class="w-5 h-5 text-danger" />
                 </div>
-                <input type="text" v-model="extraSendArgs" :class="[
+                <input type="text" v-model="extraSendArgs" aria-label="Extra ZFS send arguments" :class="[
                     'mt-0.5 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default',
                     extraSendArgsErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                 ]" placeholder="e.g. -e  or  -p -h" />
@@ -809,7 +813,7 @@
                     </label>
                     <ExclamationCircleIcon v-if="extraRecvArgsErrorTag" class="w-5 h-5 text-danger" />
                 </div>
-                <input type="text" v-model="extraRecvArgs" :class="[
+                <input type="text" v-model="extraRecvArgs" aria-label="Extra ZFS receive arguments" :class="[
                     'mt-0.5 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default',
                     extraRecvArgsErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                 ]" placeholder="e.g. -o compression=zstd -x mountpoint -u" />

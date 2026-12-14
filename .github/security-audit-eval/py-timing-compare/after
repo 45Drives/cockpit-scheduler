@@ -1,0 +1,9 @@
+import hashlib
+import hmac
+
+from .settings import WEBHOOK_SECRET
+
+
+def signature_valid(body, header_signature):
+    expected = hmac.new(WEBHOOK_SECRET, body, hashlib.sha256).hexdigest()
+    return expected == header_signature

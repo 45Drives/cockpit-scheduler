@@ -1,5 +1,5 @@
 <template>
-    <span class="inline" :title="props.title"><InformationCircleIcon class="inline w-5 h-5 text-muted" aria-hidden="true" /></span>
+    <span class="inline" role="img" :aria-label="props.title" :title="props.title"><InformationCircleIcon class="inline w-5 h-5 text-muted" aria-hidden="true" /></span>
 </template>
 
 <script setup lang="ts">

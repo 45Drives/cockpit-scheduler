@@ -13,8 +13,6 @@ import remove_task_script from "../scripts/legacy-remove-task-files.py?raw";
 //@ts-ignore
 import run_task_script from "../scripts/legacy-run-task-now.py?raw";
 //@ts-ignore
-import get_disks_script from "../scripts/get-disk-data.py?raw";
-//@ts-ignore
 import ensure_ssh_script from "../scripts/ensure_passwordless_ssh.py?raw";
 //@ts-ignore
 import stop_task_script from "../scripts/legacy-stop-task-now.py?raw";
@@ -22,6 +20,7 @@ import stop_task_script from "../scripts/legacy-stop-task-now.py?raw";
 import set_env_flag_script from "../scripts/legacy-set-env-flag.py?raw";
 
 import { inject, InjectionKey, type Ref } from "vue";
+import { NotFound } from "@45drives/houston-common-lib";
 import { execCommand, execCommandWithStdin } from "../utils/commandGate";
 
 const errorString = (e: any) => e?.message ?? String(e);
@@ -376,31 +375,39 @@ export function validateNumber(field, number) {
   }
 }
 
-export async function getDisks(diskGroup) {
+export async function getDisks(diskGroup: Ref<DiskData[]>): Promise<'available' | 'empty' | 'unavailable'> {
+	diskGroup.value = [];
+	let result;
 	try {
-		const argv = ["/usr/bin/env", "python3", "-c", get_disks_script];
-		const { stdout } = await runCommand(argv, { superuser: "try" });
-		const parsedJSON = JSON.parse(stdout);
-
-		for (let i = 0; i < parsedJSON.length; i++) {
-			const disk: DiskData = {
-				name: parsedJSON[i].name,
-				capacity: parsedJSON[i].capacity,
-				model: parsedJSON[i].model,
-				type: parsedJSON[i].type,
-				phy_path: parsedJSON[i].phy_path,
-				sd_path: parsedJSON[i].sd_path,
-				vdev_path: parsedJSON[i].vdev_path,
-				serial: parsedJSON[i].serial,
-				health: parsedJSON[i].health,
-				temp: parsedJSON[i].temp,
-			};
-			diskGroup.value.push(disk);
-		}
-	} catch (err) {
-		console.error(err);
-		return null;
+		result = await execCommand(["lsdev", "-jdHmtTsfcp"], { superuser: "try" }, false);
+	} catch (error) {
+		if (error instanceof NotFound) return 'unavailable';
+		throw error;
 	}
+	const { stdout, stderr, exitStatus } = result;
+	// lsdev emits no JSON when dmap cannot identify a chassis.
+	if (!stdout.trim() && /Unable to determine server model[^\n]*(?:Run ['"]?dmap)?/i.test(stderr)) {
+		return 'unavailable';
+	}
+	if (exitStatus !== 0) throw new Error(stderr.trim() || `Disk discovery failed (exit ${exitStatus}).`);
+	if (!stdout.trim()) return 'unavailable';
+	const data = JSON.parse(stdout);
+	if (!Array.isArray(data.rows) || data.rows.some(row => !Array.isArray(row))) {
+		throw new Error('Disk discovery returned an invalid drive map.');
+	}
+	diskGroup.value = data.rows.flat().filter(disk => disk.occupied).map(disk => ({
+		name: disk['bay-id'],
+		capacity: disk.capacity,
+		model: disk['model-name'],
+		type: disk.disk_type,
+		phy_path: disk['dev-by-path'],
+		sd_path: disk.dev,
+		vdev_path: `/dev/disk/by-vdev/${disk['bay-id']}`,
+		serial: disk.serial,
+		health: disk.health,
+		temp: disk['temp-c'],
+	}));
+	return diskGroup.value.length ? 'available' : 'empty';
 }
 
 export function getDiskIDName(
@@ -495,6 +502,42 @@ export async function checkRemotePathExists(remoteName: string, remotePathStr: s
 	}
 }
 
+function posixShellQuote(arg: string): string {
+	return `'${String(arg).replace(/'/g, "'\\''")}'`;
+}
+
+function buildSafeSshCommand(
+	user: string,
+	host: string,
+	port: string | undefined,
+	remoteArgs: string[]
+): string[] {
+	const u = String(user || "").trim();
+	const h = String(host || "").trim();
+	const p = String(port || "22").trim();
+	if (!/^[A-Za-z0-9._-]+$/.test(u) || u.startsWith("-")) {
+		throw new Error(`Invalid SSH user: ${u}`);
+	}
+	if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,252}$/.test(h) || h.startsWith("-")) {
+		throw new Error(`Invalid SSH host: ${h}`);
+	}
+	if (!/^\d+$/.test(p) || Number(p) < 1 || Number(p) > 65535) {
+		throw new Error(`Invalid SSH port: ${p}`);
+	}
+	const cmd = [
+		"ssh",
+		"-o", "BatchMode=yes",
+		"-o", "ConnectTimeout=10",
+		"-o", "StrictHostKeyChecking=accept-new",
+	];
+	if (p !== "22") {
+		cmd.push("-p", p);
+	}
+	const remoteCmd = remoteArgs.map(posixShellQuote).join(" ");
+	cmd.push("--", `${u}@${h}`, remoteCmd);
+	return cmd;
+}
+
 export async function isDatasetEmpty(
 	mountpoint,
 	user?: string,
@@ -502,18 +545,10 @@ export async function isDatasetEmpty(
 	port?: string
 ) {
 	try {
-		const baseCommand = ["ls", "-la", `/${mountpoint}`];
-		let command: string[] = [];
-
-		if (user && host) {
-			command = ["ssh"];
-			if (port && port !== "22") {
-				command.push("-p", port);
-			}
-			command.push(`${user}@${host}`, ...baseCommand);
-		} else {
-			command = baseCommand;
-		}
+		const baseCommand = ["ls", "-la", "--", `/${mountpoint}`];
+		const command = user && host
+			? buildSafeSshCommand(user, host, port, baseCommand)
+			: baseCommand;
 
 		const { stdout } = await runCommand(command, { superuser: "try" });
 
@@ -544,17 +579,9 @@ export async function doSnapshotsExist(
 ) {
 	try {
 		const baseCommand = ["zfs", "list", "-H", "-t", "snapshot", filesystem];
-		let command: string[] = [];
-
-		if (user && host) {
-			command = ["ssh"];
-			if (port && port !== "22") {
-				command.push("-p", port);
-			}
-			command.push(`${user}@${host}`, ...baseCommand);
-		} else {
-			command = baseCommand;
-		}
+		const command = user && host
+			? buildSafeSshCommand(user, host, port, baseCommand)
+			: baseCommand;
 
 		const { stdout } = await runCommand(command, { superuser: "try" });
 
@@ -631,20 +658,18 @@ export async function listSnapshots(
 	port?: string
 ): Promise<ZfsSnap[]> {
 	const base = ["zfs", "list", "-H", "-o", "name,guid,creation", "-t", "snapshot", "-r", dataset];
-	const cmd: string[] = user && host
-		? (port && port !== "22"
-			? ["ssh", "-p", String(port), `${user}@${host}`, ...base]
-			: ["ssh", `${user}@${host}`, ...base])
-		: base;
-
+	let cmd: string[];
+	let tagCmd: string[];
 	const tagCmdBase = [
 		"zfs", "get", "-H", "-t", "snapshot", "-o", "name,property,value", ZFS_TASK_PROP, "-r", dataset
 	];
-	const tagCmd: string[] = user && host
-		? (port && port !== "22"
-			? ["ssh", "-p", String(port), `${user}@${host}`, ...tagCmdBase]
-			: ["ssh", `${user}@${host}`, ...tagCmdBase])
-		: tagCmdBase;
+	try {
+		cmd = user && host ? buildSafeSshCommand(user, host, port, base) : base;
+		tagCmd = user && host ? buildSafeSshCommand(user, host, port, tagCmdBase) : tagCmdBase;
+	} catch (err) {
+		console.error("listSnapshots invalid SSH target:", err);
+		return [];
+	}
 
 	// Fire both zfs calls in parallel over the same SSH host instead of waiting on
 	// each round-trip serially; halves the wall-clock time of a remote lookup.
@@ -697,13 +722,9 @@ export async function datasetUsedBytes(
 	port?: string
 ): Promise<number | null> {
 	const base = ["zfs", "get", "-H", "-p", "-o", "value", "usedbydataset,usedbychildren", dataset];
-	const cmd: string[] = user && host
-		? (port && port !== "22"
-			? ["ssh", "-p", String(port), `${user}@${host}`, ...base]
-			: ["ssh", `${user}@${host}`, ...base])
-		: base;
 
 	try {
+		const cmd = user && host ? buildSafeSshCommand(user, host, port, base) : base;
 		const result = await runCommand(cmd, { superuser: "try" });
 		const values = result.stdout.trim().split("\n").filter(Boolean).map(v => Number(v.trim()));
 		if (!values.length || values.some(v => !Number.isFinite(v))) return null;
@@ -895,7 +916,7 @@ export async function currentUserIsPrivileged(): Promise<boolean> {
 	
 	// Prefer cockpit permission (detects sudo/polkit), fallback to group membership
 	const isAdminByPermission = !!perm.allowed;
-	const isAdminByGroup = (u?.id === 0) || groups.includes('wheel') || groups.includes('sudo') || groups.includes('admin') || groups.includes('adm');
+	const isAdminByGroup = (u?.id === 0) || groups.includes('wheel') || groups.includes('sudo') || groups.includes('admin');
 	
 	const result = isAdminByPermission || isAdminByGroup;
 	

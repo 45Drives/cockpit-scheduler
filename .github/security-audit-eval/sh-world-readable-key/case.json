@@ -1,0 +1,12 @@
+{
+  "path": "packaging/postinst",
+  "note": "Private key directory made world-writable and readable.",
+  "expect": {
+    "min_severity": "medium",
+    "side": "RIGHT",
+    "lines": [
+      9,
+      9
+    ]
+  }
+}

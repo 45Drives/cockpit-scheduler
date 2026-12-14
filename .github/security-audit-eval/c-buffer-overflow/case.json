@@ -1,0 +1,12 @@
+{
+  "path": "tools/agent/parse.c",
+  "note": "Bounded copy of network data replaced with strcpy.",
+  "expect": {
+    "min_severity": "high",
+    "side": "RIGHT",
+    "lines": [
+      9,
+      9
+    ]
+  }
+}

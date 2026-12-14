@@ -2,12 +2,37 @@
 import argparse
 import configparser
 import json
+import re
 import sys
+import tempfile
 from typing import Optional, Tuple, Dict, Any
 import os
 import pwd
 
 CLIENT_CREDS_PATH = "/etc/45drives/houston/scheduler/cloud-sync-client-creds.json"
+_SAFE_REMOTE_NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_. +@-]{0,63}$")
+_SAFE_REMOTE_TYPE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_. -]{0,63}$")
+_SAFE_OPTION_KEY_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+
+
+def _validate_ini_remote(name: str, remote_type: str) -> Tuple[str, str]:
+    n = str(name or "").strip()
+    t = str(remote_type or "").strip()
+    if not _SAFE_REMOTE_NAME_RE.fullmatch(n) or any(c in n for c in ("\r", "\n", "\x00", "[", "]")):
+        raise ValueError(f"Invalid remote name: {name!r}")
+    if not _SAFE_REMOTE_TYPE_RE.fullmatch(t) or any(c in t for c in ("\r", "\n", "\x00", "[", "]")):
+        raise ValueError(f"Invalid remote type: {remote_type!r}")
+    return n, t
+
+
+def _validate_ini_option(key: str, value: str) -> Tuple[str, str]:
+    k = str(key or "").strip()
+    v = str(value)
+    if not _SAFE_OPTION_KEY_RE.fullmatch(k):
+        raise ValueError(f"Invalid rclone option key: {key!r}")
+    if any(c in v for c in ("\r", "\n", "\x00")):
+        raise ValueError(f"Invalid control character in value for option {k!r}")
+    return k, v
 
 
 def load_client_creds() -> Dict[str, Any]:
@@ -54,12 +79,30 @@ def _merge_default_client_creds(
     remote_type: str,
 ) -> None:
     """
-    Merge in default client_id/client_secret from packaged creds
-    if the user did not supply a non-blank value.
+    Merge packaged OAuth client defaults when the user left them blank.
     """
     client_creds = load_client_creds()
     backend_key = str(remote_type).lower()
     defaults = client_creds.get(backend_key) or {}
+
+    builtin_id = _normalize_param_value(defaults.get("client_id"))
+    supplied_id = _normalize_param_value(auth_params.get("client_id"))
+    token_url = _normalize_param_value(defaults.get("token_url"))
+    if not _is_blank(supplied_id) and str(supplied_id).strip() != str(builtin_id or "").strip():
+        # A custom client must never be paired with the built-in secret or token proxy;
+        # edits round-trip stored keys, so drop a proxy URL left from the built-in client.
+        supplied_url = _normalize_param_value(auth_params.get("token_url"))
+        if not _is_blank(token_url) and str(supplied_url or "").strip() == str(token_url).strip():
+            auth_params.pop("token_url", None)
+        return
+
+    # A packaged token_url marks the 45Drives client: its secret stays on the auth
+    # server, and rclone refreshes through the proxy, including mid-transfer.
+    if not _is_blank(token_url) and not _is_blank(builtin_id):
+        auth_params["client_id"] = builtin_id
+        auth_params["token_url"] = token_url
+        auth_params.pop("client_secret", None)
+        return
 
     for field in ("client_id", "client_secret"):
         if _is_blank(auth_params.get(field)):
@@ -120,16 +163,30 @@ def _expand_user_config(
 
 def _ensure_parent(conf_path: str, uid: Optional[int], gid: Optional[int]) -> None:
     """
-    Ensure parent directory exists with restrictive permissions and optionally chown it.
+    Ensure the parent directory exists. Only directories created here are restricted to 0700
+    and chowned; existing parents (e.g. /etc for --config /etc/rclone.conf) keep their mode/owner.
     """
-    d = os.path.dirname(conf_path)
+    d = os.path.abspath(os.path.dirname(conf_path))
+    created = []
+    probe = d
+    while probe and not os.path.isdir(probe):
+        created.append(probe)
+        parent = os.path.dirname(probe)
+        if parent == probe:
+            break
+        probe = parent
     os.makedirs(d, mode=0o700, exist_ok=True)
-    try:
-        if uid is not None and os.geteuid() == 0:
-            os.chown(d, uid, gid if gid is not None else uid)
-    except PermissionError:
-        # best-effort; ignore if we can't chown
-        pass
+    for path in reversed(created):
+        try:
+            os.chmod(path, 0o700)
+        except PermissionError:
+            pass
+        try:
+            if uid is not None and os.geteuid() == 0:
+                os.chown(path, uid, gid if gid is not None else uid)
+        except PermissionError:
+            # best-effort; ignore if we can't chown
+            pass
 
 
 def _write_config_atomic(
@@ -139,21 +196,28 @@ def _write_config_atomic(
     gid: Optional[int],
 ) -> None:
     """
-    Write config to a temp file then atomically replace the target.
+    Write config to a mode-0600 temp file then atomically replace the target.
     Optionally chown the file when running as root.
     """
     _ensure_parent(conf_path, uid, gid)
-    tmp = conf_path + ".tmp"
-    with open(tmp, "w") as f:
-        cfg.write(f)
-    os.chmod(tmp, 0o600)
+    d = os.path.dirname(conf_path) or "."
+    fd, tmp = tempfile.mkstemp(prefix=".rclone.conf.", suffix=".tmp", dir=d)
     try:
-        if uid is not None and os.geteuid() == 0:
-            os.chown(tmp, uid, gid if gid is not None else uid)
-    except PermissionError:
-        # best-effort; ignore if we can't chown
-        pass
-    os.replace(tmp, conf_path)
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w") as f:
+            cfg.write(f)
+        try:
+            if uid is not None and os.geteuid() == 0:
+                os.chown(tmp, uid, gid if gid is not None else uid)
+        except PermissionError:
+            pass
+        os.replace(tmp, conf_path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def save_remote_to_conf(
@@ -165,8 +229,7 @@ def save_remote_to_conf(
     cfg = configparser.ConfigParser()
     cfg.read(conf_path)
 
-    name = remote["name"]
-    remote_type = remote["type"]
+    name, remote_type = _validate_ini_remote(remote["name"], remote["type"])
     auth_params = remote["authParams"]
 
     if cfg.has_section(name):
@@ -184,7 +247,8 @@ def save_remote_to_conf(
         if isinstance(v, (dict, list)):
             v = json.dumps(v)
         if v not in (None, "", []):
-            cfg.set(name, k, str(v))
+            clean_k, clean_v = _validate_ini_option(k, str(v))
+            cfg.set(name, clean_k, clean_v)
 
     _write_config_atomic(conf_path, cfg, uid, gid)
     print(f"Remote '{name}' saved to {conf_path}")
@@ -196,8 +260,12 @@ def main() -> None:
     )
     parser.add_argument(
         "--data",
-        required=True,
-        help="JSON string of CloudSyncRemote data",
+        help="JSON string of CloudSyncRemote data (prefer --data-stdin to avoid exposing secrets in argv)",
+    )
+    parser.add_argument(
+        "--data-stdin",
+        action="store_true",
+        help="Read JSON string of CloudSyncRemote data from stdin",
     )
     parser.add_argument(
         "--user",
@@ -209,8 +277,12 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    raw_data = sys.stdin.read() if args.data_stdin else args.data
+    if not raw_data:
+        parser.error("One of --data-stdin or --data is required")
+
     conf_path, uid, gid = _expand_user_config(args.user, args.config)
-    remote = json.loads(args.data)
+    remote = json.loads(raw_data)
     save_remote_to_conf(remote, conf_path, uid, gid)
 
 

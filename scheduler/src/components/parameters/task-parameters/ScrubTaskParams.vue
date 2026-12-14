@@ -9,25 +9,25 @@
     <div v-else class="grid grid-flow-cols grid-cols-2 my-2 gap-2">
         <div name="scrub-data" class="border border-default rounded-md p-2 col-span-2 bg-accent">
             <div class="flex flex-row justify-between items-center text-center">
-                <label class="block text-base leading-6 text-default">Pool to Scrub</label>
+                <span class="block text-base leading-6 text-default">Pool to Scrub</span>
                 <div class="mt-1 flex flex-col items-center text-center">
-                    <label class="block text-xs text-default">Custom</label>
-                    <input type="checkbox" v-model="inputPoolName" class="h-4 w-4 rounded" />
+                    <label :for="fieldId + '-custom'" class="block text-xs text-default">Custom<span class="sr-only"> pool name</span></label>
+                    <input :id="fieldId + '-custom'" type="checkbox" v-model="inputPoolName" class="h-4 w-4 rounded" />
                 </div>
             </div>
             <div name="pool-name">
                 <div class="flex flex-row justify-between items-center">
-                    <label class="mt-1 block text-sm leading-6 text-default">Pool</label>
+                    <label :for="fieldId + '-pool'" class="mt-1 block text-sm leading-6 text-default">Pool</label>
                     <ExclamationCircleIcon v-if="poolNameErrorTag" class="mt-1 w-5 h-5 text-danger" />
                 </div>
                 <div v-if="inputPoolName">
-                    <input type="text" v-model="pool" :class="[
+                    <input :id="fieldId + '-pool'" type="text" v-model="pool" :class="[
                         'mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default',
                         poolNameErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                     ]" placeholder="Specify Pool" />
                 </div>
                 <div v-else>
-                    <select v-model="pool" :class="[
+                    <select :id="fieldId + '-pool'" v-model="pool" :class="[
                         'text-default bg-default mt-1 block w-full input-textlike sm:text-sm sm:leading-6',
                         poolNameErrorTag ? 'outline outline-1 outline-rose-500 dark:outline-rose-700' : ''
                     ]">
@@ -44,7 +44,7 @@
 
 <script setup lang="ts">
 
-import { ref, Ref, onMounted, watch, inject } from 'vue';
+import { ref, Ref, onMounted, watch, inject, useId } from 'vue';
 import { ExclamationCircleIcon } from '@heroicons/vue/24/outline';
 import CustomLoadingSpinner from '../../common/CustomLoadingSpinner.vue';
 import { ParameterNode, ZfsDatasetParameter, IntParameter, StringParameter, BoolParameter } from '../../../models/Parameters';
@@ -56,6 +56,7 @@ interface ScrubTaskParamsProps {
 }
 
 const props = defineProps<ScrubTaskParamsProps>();
+const fieldId = useId();
 const loading = ref(false);
 const parameters = inject<Ref<any>>('parameters')!;
 const initialParameters = ref({});

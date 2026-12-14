@@ -6,11 +6,26 @@ Usage:
 Example:
     python3 -c <script> houston_scheduler_ZfsReplicationTask_MyTask zfsRepConfig_sendOptions_dryRun true
 """
+import re
 import subprocess
 import sys
 import os
 
+_SAFE_UNIT_RE = re.compile(r"^houston_scheduler_[A-Za-z0-9][A-Za-z0-9_.-]{0,199}$")
+_SAFE_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
 def set_env_flag(unit_name, key, value):
+    if not _SAFE_UNIT_RE.fullmatch(unit_name) or ".." in unit_name:
+        print(f"error: invalid unit name: {unit_name!r}", file=sys.stderr)
+        sys.exit(1)
+    if not _SAFE_KEY_RE.fullmatch(key):
+        print(f"error: invalid env key: {key!r}", file=sys.stderr)
+        sys.exit(1)
+    if any(ch in value for ch in ("\r", "\n", "\x00")):
+        print(f"error: invalid control character in value for {key}", file=sys.stderr)
+        sys.exit(1)
+
     env_path = f"/etc/systemd/system/{unit_name}.env"
     if not os.path.isfile(env_path):
         print(f"error: env file not found: {env_path}", file=sys.stderr)

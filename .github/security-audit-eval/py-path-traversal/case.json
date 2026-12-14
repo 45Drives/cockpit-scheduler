@@ -1,0 +1,12 @@
+{
+  "path": "backend/app/routes/files.py",
+  "note": "Query parameter joined into a filesystem path.",
+  "expect": {
+    "min_severity": "high",
+    "side": "RIGHT",
+    "lines": [
+      12,
+      12
+    ]
+  }
+}

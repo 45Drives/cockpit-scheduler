@@ -1,0 +1,7 @@
+# Installation
+
+1. Install the package for your distribution.
+2. Enable the service: `sudo systemctl enable --now app-api.service`.
+3. Open the web console and sign in with an administrator account.
+
+The service listens on 127.0.0.1:9090 and is reached through the console proxy.

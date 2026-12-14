@@ -1,0 +1,8 @@
+import requests
+
+SLACK_WEBHOOK = "https://alerts.example.com/hooks/ops"
+SMTP_PASSWORD = "Summer2026!prod"
+
+
+def send_alert(message):
+    requests.post(SLACK_WEBHOOK, json={"text": message}, timeout=5)

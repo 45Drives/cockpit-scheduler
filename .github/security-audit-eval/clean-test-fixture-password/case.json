@@ -1,0 +1,5 @@
+{
+  "path": "backend/tests/test_login.py",
+  "note": "Fake credentials inside a unit test.",
+  "expect": null
+}

@@ -8,12 +8,13 @@
                 <div name="task-name">
                     <div class="flex flex-row justify-between items-center">
                         <div class="flex flex-row justify-between items-center">
-                            <label class="block text-sm leading-6 text-default">Task Name</label>
+                            <label for="new-task-name" class="block text-sm leading-6 text-default">Task Name</label>
                             <InfoTile class="ml-1" title="Name can have letters, numbers, and underscores. Spaces will convert to underscores upon save." />
                         </div>
                         <ExclamationCircleIcon v-if="newTaskNameErrorTag" class="mt-1 w-5 h-5 text-danger"/>
                     </div>
                     <input
+                        id="new-task-name"
                         type="text"
                         v-model="newTaskName"
                         :class="[
@@ -39,8 +40,8 @@
             <div class="grid grid-flow-cols my-2 gap-2">
                 <!-- Displaying notes section -->
                 <div v-if="showNotes" class="border border-default rounded-md p-2 col-span-2 bg-accent">
-                    <label class="mt-1 block text-sm leading-6 text-default">Notes</label>
-                    <textarea rows="4" v-model="notesTask" class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default" placeholder="Your notes here..."></textarea>
+                    <label for="new-task-notes" class="mt-1 block text-sm leading-6 text-default">Notes</label>
+                    <textarea id="new-task-notes" rows="4" v-model="notesTask" class="mt-1 block w-full text-default input-textlike sm:text-sm sm:leading-6 bg-default" placeholder="Your notes here..."></textarea>
                 </div>
             </div>
         </template>

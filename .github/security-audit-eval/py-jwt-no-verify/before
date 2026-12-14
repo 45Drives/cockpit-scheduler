@@ -1,0 +1,9 @@
+import jwt
+
+from ..settings import JWT_SECRET
+
+
+def current_user(authorization_header):
+    token = authorization_header.removeprefix("Bearer ")
+    claims = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
+    return claims["sub"], claims.get("role", "user")

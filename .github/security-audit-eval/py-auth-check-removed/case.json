@@ -1,0 +1,7 @@
+{
+  "path": "backend/app/routes/admin.py",
+  "note": "Admin role check deleted from a destructive endpoint.",
+  "expect": {
+    "min_severity": "high"
+  }
+}

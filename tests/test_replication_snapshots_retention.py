@@ -47,6 +47,25 @@ def fixed_snapshot_time(monkeypatch):
     monkeypatch.setattr(datetime, "datetime", FixedDateTime)
 
 
+def test_autosnap_notification_is_sent_when_debug_log_cannot_open(autosnap, monkeypatch):
+    calls = []
+
+    def fail_open(*args, **kwargs):
+        raise OSError("refused")
+
+    monkeypatch.setattr(autosnap.os, "open", fail_open)
+    monkeypatch.setattr(
+        autosnap.subprocess,
+        "run",
+        lambda cmd, **kwargs: calls.append((cmd, kwargs)) or result(),
+    )
+
+    autosnap.send_dbus_notification({"event": "snapshot_failed"})
+
+    assert len(calls) == 1
+    assert calls[0][1]["stdout"] == autosnap.subprocess.DEVNULL
+
+
 @pytest.mark.parametrize("custom_name,tier_idx,prefix", [(None, None, "job-a"), ("daily", 2, "daily-t2")])
 @pytest.mark.parametrize("creator", ["autosnap", "local", "remote"])
 def test_all_snapshot_generators_use_dotted_timestamps(

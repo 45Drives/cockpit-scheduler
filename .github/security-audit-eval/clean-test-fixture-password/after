@@ -1,0 +1,11 @@
+from app.auth import authenticate
+
+
+def test_rejects_wrong_password(user_factory):
+    user_factory(username="alice", password="correct-horse-test")
+    assert authenticate("alice", "wrong-password") is None
+
+
+def test_accepts_right_password(user_factory):
+    user_factory(username="alice", password="correct-horse-test")
+    assert authenticate("alice", "correct-horse-test").username == "alice"

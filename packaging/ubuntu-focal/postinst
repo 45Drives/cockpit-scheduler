@@ -3,6 +3,13 @@ set -e
 
 case "$1" in
     configure)
+        # Re-apply settings saved by preinst; the package ships defaults over them
+        CONF_BACKUP="/opt/45drives/houston/scheduler/.scheduler.conf.pre-upgrade"
+        MERGE_SCRIPT="/opt/45drives/houston/scheduler/scripts/merge-scheduler-conf.py"
+        if [ -f "$CONF_BACKUP" ] && [ -x /usr/bin/python3 ] && [ -f "$MERGE_SCRIPT" ]; then
+            python3 "$MERGE_SCRIPT" "$CONF_BACKUP" || true
+        fi
+
         # Migrate existing task service files to pick up new ExecStart logic
         MIGRATE_SCRIPT="/opt/45drives/houston/scheduler/scripts/migrate-task-services.py"
         if [ -x /usr/bin/python3 ] && [ -f "$MIGRATE_SCRIPT" ]; then

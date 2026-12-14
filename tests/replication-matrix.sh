@@ -126,7 +126,7 @@ EOF
 # ---------------------------------------------------------------------------
 rsh() { # single command string; -n keeps ssh from eating the caller's stdin
   ssh -n -p "$SSH_PORT" -o BatchMode=yes -o ConnectTimeout=10 \
-    -o StrictHostKeyChecking=accept-new "$REMOTE_USER@$REMOTE_HOST" "$1"
+    -o StrictHostKeyChecking=accept-new -- "$REMOTE_USER@$REMOTE_HOST" "$1"
 }
 
 on_side() { # side command-string
@@ -235,6 +235,12 @@ resume_token() { # side dataset
   on_side "$1" "zfs get -H -o value receive_resume_token '$2'" 2>/dev/null | tr -d '\r'
 }
 
+receiver_stopped() { # 0 stopped, 1 active, 2 probe failed
+  local receivers
+  receivers=$(on_side "$1" "set -o pipefail; ps -eww -o comm=,args= | awk '\$1==\"zfs\" && (\$3==\"recv\" || \$3==\"receive\") {print \$NF}'") || return 2
+  ! grep -Fxq -- "$2" <<<"$receivers"
+}
+
 recv_bytes() { # side dataset -> bytes committed by an in-flight receive
   local side="$1" ds="$2" v
   # An in-progress receive parks data in the hidden %recv clone.
@@ -247,33 +253,38 @@ recv_bytes() { # side dataset -> bytes committed by an in-flight receive
 human_bytes() { numfmt --to=iec-i --suffix=B "${1:-0}" 2>/dev/null || echo "${1:-0}B"; }
 
 port_busy() { # side port
-  on_side "$1" "ss -lnt 2>/dev/null | grep -q ':$2 '" >/dev/null 2>&1
+  local listeners
+  listeners="$(on_side "$1" "ss -H -lnt 'sport = :$2'")" || return 2
+  [[ -n "$listeners" ]]
 }
 
 free_data_port() { # case
-  # A SIGKILLed run leaves the listener orphaned; the next run then either fails
-  # to bind or, worse, connects to the stale socket and reads nothing.
-  local c="$1" port ssid dsid reap side pp tp
+  # Never reap an unrelated service just because it uses the test port.
+  local c="$1" port ssid dsid side status
+  systemctl stop "$(unit_for "$c")" >/dev/null 2>&1 || return 1
+  case "$(case_method "$c")" in local|ssh) return 0 ;; esac
   port="$(case_data_port "$c")"
   ssid="$(case_src_side "$c")"; dsid="$(case_dst_side "$c")"
-
-  # Bracket the first character so the pattern cannot match the reaping shell.
-  pp="[${port:0:1}]${port:1}"
-  tp="[${TEST_PREFIX:0:1}]${TEST_PREFIX:1}"
-  reap="fuser -k -n tcp $port >/dev/null 2>&1; pkill -f 'nc(at)? .*$pp' >/dev/null 2>&1; pkill -f 'mbuffer.*$pp' >/dev/null 2>&1; pkill -f 'zfs (send|recv).*$tp/' >/dev/null 2>&1; true"
-
-  on_side "$ssid" "$reap" >/dev/null 2>&1
-  [[ "$dsid" != "$ssid" ]] && on_side "$dsid" "$reap" >/dev/null 2>&1
 
   local waited=0
   for side in "$ssid" "$dsid"; do
     waited=0
-    while port_busy "$side" "$port" && (( waited < 20 )); do
-      sleep 1; waited=$((waited + 1))
+    while true; do
+      if port_busy "$side" "$port"; then
+        if (( waited >= 20 )); then
+          info "REFUSED: $side still has a listener on port $port; inspect it manually" >&2
+          return 1
+        fi
+        sleep 1; waited=$((waited + 1))
+      else
+        status=$?
+        if (( status != 1 )); then
+          info "REFUSED: could not inspect $side port $port" >&2
+          return 1
+        fi
+        break
+      fi
     done
-    if port_busy "$side" "$port"; then
-      info "WARNING: $side still has a listener on port $port" >&2
-    fi
   done
   return 0
 }
@@ -337,6 +348,7 @@ zfsRepConfig_snapshotRetention_source_retentionUnit=
 zfsRepConfig_snapshotRetention_destination_retentionTime=0
 zfsRepConfig_snapshotRetention_destination_retentionUnit=
 ZFS_REP_DEBUG=1
+ZFS_REP_DEBUG_LOG=$LOGDIR/${c}-debug.log
 EOF
   chmod 0600 "$env_path"
 }
@@ -428,7 +440,10 @@ run_unit() { # case phase -> echoes "<result>:<exec_status>"
   unit="$(unit_for "$c")"
   log="$LOGDIR/${c}-${phase}.log"
 
-  free_data_port "$c"
+  if ! free_data_port "$c"; then
+    echo "port-busy:-1"
+    return
+  fi
   since="$(date '+%Y-%m-%d %H:%M:%S')"
 
   systemctl reset-failed "$unit" >/dev/null 2>&1
@@ -715,7 +730,7 @@ phase_resume_no_token() { # case
 }
 
 phase_interrupt_resume() { # case
-  local c="$1" unit ssid dsid src_fs dst_fs token out result status waited
+  local c="$1" unit ssid dsid src_fs dst_fs token out result status
   unit="$(unit_for "$c")"
   ssid="$(case_src_side "$c")"; dsid="$(case_dst_side "$c")"
   src_fs="$(case_src_fs "$c")"; dst_fs="$(case_dst_fs "$c")"
@@ -726,7 +741,10 @@ phase_interrupt_resume() { # case
     record FAIL "$c" interrupt-resume "could not write bulk source data"; return 1; }
 
   clear_one_shots "$c"
-  free_data_port "$c"
+  if ! free_data_port "$c"; then
+    record FAIL "$c" interrupt-resume "test port busy; no unrelated process was killed"
+    return 1
+  fi
   systemctl reset-failed "$unit" >/dev/null 2>&1
   local since; since="$(date '+%Y-%m-%d %H:%M:%S')"
   systemctl start "$unit" >/dev/null 2>&1
@@ -777,13 +795,28 @@ phase_interrupt_resume() { # case
   journalctl -u "$unit" --since "$since" --no-pager >"$LOGDIR/${c}-interrupt-kill.log" 2>&1
   systemctl reset-failed "$unit" >/dev/null 2>&1
 
-  waited=0
-  while (( waited < TOKEN_WAIT )); do
+  # A remote mbuffer may still be feeding recv after the local unit dies.
+  # ZFS exposes a token during the live receive, before it can be resumed.
+  local deadline=$((SECONDS + TOKEN_WAIT)) probe=0
+  token=""
+  while (( SECONDS < deadline )); do
+    if [[ $dsid == remote ]]; then
+      probe=0
+      receiver_stopped "$dsid" "$dst_fs" || probe=$?
+      case $probe in
+        1) sleep 1; continue ;;
+        2) record FAIL "$c" interrupt-resume "could not inspect remote receiver for $dst_fs"; return 1 ;;
+      esac
+    fi
     token="$(resume_token "$dsid" "$dst_fs")"
     [[ -n "$token" && "$token" != "-" ]] && break
-    sleep 2; waited=$((waited + 2))
+    sleep 2
   done
 
+  if (( probe == 1 )); then
+    record FAIL "$c" interrupt-resume "remote receiver still active for $dst_fs after ${TOKEN_WAIT}s"
+    return 1
+  fi
   if [[ -z "${token:-}" || "$token" == "-" ]]; then
     record FAIL "$c" interrupt-resume "no receive_resume_token appeared on $dsid:$dst_fs after ${TOKEN_WAIT}s"
     return 1

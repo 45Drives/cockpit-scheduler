@@ -77,10 +77,32 @@ const DEBUG_LOG_MAP: Record<string, string> = {
 /**
  * Scripts write per-task logs as <base>_<taskName>.log and fall back to
  * <base>.log when taskName is unset, so probe both.
+ * Sanitize taskName identically to the Python scripts so paths cannot escape /tmp.
  */
 function debugLogCandidates(basePath: string, taskName: string): string[] {
     const base = basePath.replace(/\.log$/, '');
-    return taskName ? [`${base}_${taskName}.log`, basePath] : [basePath];
+    const safeTask = String(taskName || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+    return safeTask ? [`${base}_${safeTask}.log`, basePath] : [basePath];
+}
+
+const SAFE_TRUNCATE_SCRIPT = [
+    'import os, stat, sys',
+    'p = sys.argv[1]',
+    'if not p.startswith("/tmp/") or "/" in p[5:] or ".." in p: sys.exit(1)',
+    'try:',
+    '    fd = os.open(p, os.O_WRONLY | os.O_NOFOLLOW)',
+    'except FileNotFoundError:',
+    '    sys.exit(0)',
+    'try:',
+    '    st = os.fstat(fd)',
+    '    if stat.S_ISREG(st.st_mode):',
+    '        os.ftruncate(fd, 0)',
+    'finally:',
+    '    os.close(fd)',
+].join('\n');
+
+async function safeTruncateDebugLog(path: string): Promise<void> {
+    await runCommand(['python3', '-c', SAFE_TRUNCATE_SCRIPT, path], { superuser: 'try' }).catch(() => {});
 }
 
 export class TaskExecutionLog {
@@ -88,6 +110,15 @@ export class TaskExecutionLog {
 
     constructor(entries: TaskExecutionResult[]) {
         this.entries = entries;
+    }
+
+    async removeDebugLogForTask(taskInstance: TaskInstanceType): Promise<void> {
+        const basePath = DEBUG_LOG_MAP[formatTemplateName(taskInstance.template.name)];
+        if (!basePath) return;
+        const [taskPath] = debugLogCandidates(basePath, taskInstance.name);
+        // The unsuffixed fallback is shared by other tasks and must survive deletion.
+        if (taskPath === basePath) throw new Error('Cannot remove a debug log without a task name');
+        await runCommand(['rm', '-f', '--', taskPath], { superuser: 'try' });
     }
 
     async fullUnitNameForLogs(ti: TaskInstanceType): Promise<string> {
@@ -180,7 +211,7 @@ export class TaskExecutionLog {
      * show` and never touches journalctl, so it is safe to call on a poll
      * interval for every visible task.
      */
-    private async fetchRunMeta(taskInstance: TaskInstanceType): Promise<{
+    private async fetchRunMeta(taskInstance: TaskInstanceType, source: 'poll' | 'fresh'): Promise<{
         unit: string;
         exitCode: number;
         startTime: string;
@@ -219,7 +250,8 @@ export class TaskExecutionLog {
         }
 
         // --- LEGACY path (system units)
-        const primed = TaskExecutionLog.primedServiceShow.get(unit);
+        // A fast manual run can finish before the previous poll's exit code expires.
+        const primed = source === 'poll' ? TaskExecutionLog.primedServiceShow.get(unit) : undefined;
         let kv: Record<string, string>;
 
         if (primed && Date.now() - primed.at < TaskExecutionLog.PRIME_TTL_MS && primed.kv['ExecMainStatus'] !== undefined) {
@@ -257,7 +289,7 @@ export class TaskExecutionLog {
      */
     async getLatestStatusFor(taskInstance: TaskInstanceType): Promise<TaskExecutionResult | false> {
         try {
-            const meta = await this.fetchRunMeta(taskInstance);
+            const meta = await this.fetchRunMeta(taskInstance, 'poll');
             return new TaskExecutionResult(meta.exitCode, '', meta.startTime, meta.finishTime, meta.running, meta.cycleStartTime, meta.restarts);
         } catch (e) {
             console.warn('getLatestStatusFor failed:', errorString(e));
@@ -268,7 +300,7 @@ export class TaskExecutionLog {
     async getLatestEntryFor(taskInstance: TaskInstanceType) {
         try {
             const { unit, exitCode, startTime, cycleStartTime, finishTime, restarts, invocationId, running, journalAvailable } =
-                await this.fetchRunMeta(taskInstance);
+                await this.fetchRunMeta(taskInstance, 'fresh');
 
             if (!journalAvailable) {
                 return new TaskExecutionResult(exitCode, '', startTime, finishTime, running, cycleStartTime, restarts);
@@ -411,7 +443,7 @@ export class TaskExecutionLog {
             const debugLogPath = DEBUG_LOG_MAP[templateName];
             if (debugLogPath) {
                 for (const path of debugLogCandidates(debugLogPath, taskInstance.name)) {
-                    await runCommand(['truncate', '-s', '0', path], { superuser: 'try' }).catch(() => {});
+                    await safeTruncateDebugLog(path);
                 }
             }
 
@@ -437,7 +469,7 @@ export class TaskExecutionLog {
             } else {
                 // Clear all scheduler debug logs
                 for (const logPath of Object.values(DEBUG_LOG_MAP)) {
-                    await runCommand(['truncate', '-s', '0', logPath], { superuser: 'try' }).catch(() => {});
+                    await safeTruncateDebugLog(logPath);
                 }
                 return { success: true, message: 'Cleared all scheduler debug logs.' };
             }

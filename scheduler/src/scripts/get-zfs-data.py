@@ -1,6 +1,33 @@
+import re
+import shlex
 import subprocess
 import json
 import argparse
+
+_SAFE_USER_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_SAFE_HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,252}$")
+_SAFE_DATASET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/@-]{0,254}$")
+
+
+def _validate_ssh_target(user, host, port):
+    user = str(user or "root").strip()
+    host = str(host or "").strip()
+    port_str = str(port if port is not None else "22").strip()
+    if not _SAFE_USER_RE.fullmatch(user) or user.startswith("-"):
+        raise ValueError(f"Invalid SSH user: {user!r}")
+    if not _SAFE_HOST_RE.fullmatch(host) or host.startswith("-"):
+        raise ValueError(f"Invalid SSH host: {host!r}")
+    if not port_str.isdigit() or not (1 <= int(port_str) <= 65535):
+        raise ValueError(f"Invalid SSH port: {port_str!r}")
+    return user, host, port_str
+
+
+def _validate_pool_or_dataset(pool):
+    pool = str(pool or "").strip()
+    if not _SAFE_DATASET_RE.fullmatch(pool) or pool.startswith("-") or ".." in pool:
+        raise ValueError(f"Invalid ZFS pool/dataset name: {pool!r}")
+    return pool
+
 
 def get_local_zfs_pools():
     try:
@@ -13,18 +40,20 @@ def get_local_zfs_pools():
 
 def get_remote_zfs_pools(host, port=22, user='root'):
     try:
+        user, host, port_str = _validate_ssh_target(user, host, port)
         ssh_cmd = ['ssh',
             '-o', 'ConnectTimeout=10',
             '-o', 'BatchMode=yes',
             '-o', 'StrictHostKeyChecking=accept-new']
-        if port != '22':
-            ssh_cmd.extend(['-p', port])
-        ssh_cmd.append(f"{user}@{host}")
-        ssh_cmd.extend(['zpool', 'list', '-H', '-o', 'name'])
+        if port_str != '22':
+            ssh_cmd.extend(['-p', port_str])
+        ssh_cmd.extend(['--', f"{user}@{host}", 'zpool list -H -o name'])
         
         result = subprocess.check_output(ssh_cmd, stderr=subprocess.STDOUT, universal_newlines=True, timeout=20)
         pools = result.strip().split('\n')
         return {"success": True, "data": pools, "error": None}
+    except ValueError as e:
+        return {"success": False, "data": [], "error": str(e)}
     except subprocess.TimeoutExpired:
         return {"success": False, "data": [], "error": f"Connection to {host} timed out after 10 seconds"}
     except subprocess.CalledProcessError as e:
@@ -32,10 +61,11 @@ def get_remote_zfs_pools(host, port=22, user='root'):
 
 def get_remote_zfs_pools_netcat(host, port=22):
     try:
+        _, host, port_str = _validate_ssh_target('root', host, port)
         command = "zpool list -H -o name\n"  # Note: The newline character ensures the command is sent properly
 
         # Netcat command
-        nc_cmd = ['nc', host, str(port)]
+        nc_cmd = ['nc', '--', host, port_str]
         
         process = subprocess.Popen(nc_cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
 
@@ -49,33 +79,38 @@ def get_remote_zfs_pools_netcat(host, port=22):
         pools = stdout.strip().split('\n')
         return {"success": True, "data": pools, "error": None}
         
-    except subprocess.CalledProcessError as e:
+    except (ValueError, subprocess.CalledProcessError) as e:
         print(f"Error {e}")
         return {"success": False, "data": [], "error": str(e)}
 
 def get_local_zfs_datasets(pool):
     try:
+        pool = _validate_pool_or_dataset(pool)
         result = subprocess.run(['zfs', 'list', '-H', '-o', 'name', '-r', pool], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, check=True)
         datasets = result.stdout.strip().split('\n')
         return {"success": True, "data": datasets, "error": None}
-    except subprocess.CalledProcessError as e:
+    except (ValueError, subprocess.CalledProcessError) as e:
         print(f"Error {e}")
         return {"success": False, "data": [], "error": str(e)}
 
 def get_remote_zfs_datasets(pool, host, port=22, user='root'):
     try:
+        pool = _validate_pool_or_dataset(pool)
+        user, host, port_str = _validate_ssh_target(user, host, port)
         ssh_cmd = ['ssh',
             '-o', 'ConnectTimeout=10',
             '-o', 'BatchMode=yes',
             '-o', 'StrictHostKeyChecking=accept-new']
-        if port != '22':
-            ssh_cmd.extend(['-p', port])
-        ssh_cmd.append(f"{user}@{host}")
-        ssh_cmd.extend(['zfs', 'list', '-H', '-o', 'name', '-r', pool])
+        if port_str != '22':
+            ssh_cmd.extend(['-p', port_str])
+        remote_cmd = f"zfs list -H -o name -r {shlex.quote(pool)}"
+        ssh_cmd.extend(['--', f"{user}@{host}", remote_cmd])
         
         result = subprocess.check_output(ssh_cmd, stderr=subprocess.STDOUT, universal_newlines=True, timeout=20)
         datasets = result.strip().split('\n')
         return {"success": True, "data": datasets, "error": None}
+    except ValueError as e:
+        return {"success": False, "data": [], "error": str(e)}
     except subprocess.TimeoutExpired:
         return {"success": False, "data": [], "error": f"Connection to {host} timed out after 10 seconds"}
     except subprocess.CalledProcessError as e:

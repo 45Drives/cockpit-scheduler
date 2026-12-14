@@ -155,6 +155,8 @@ Depending on state, the dashboard may show:
 - `Failed at ...`
 - `Running now...`
 
+After **Run Now** finishes, the task's result and time refresh without needing **Refresh tasks**, even if the run was too short to appear as running.
+
 ### The Scheduled toggle
 
 The toggle in the **Scheduled** column:
@@ -877,8 +879,11 @@ The interface auto-fills sensible defaults when you turn multi-threading on:
 
 If your remote uses OAuth:
 
-- the task checks token expiry before running
+- remotes using the built-in 45Drives client refresh through the 45Drives token service, which rclone calls whenever needed, including during long transfers
+- remotes using your own client ID refresh directly with the provider using your client secret
 - expired access tokens are refreshed automatically with the saved refresh token
+
+Existing remotes that use the built-in client switch to this refresh method automatically the next time a Cloud Sync task runs.
 
 That means long-lived Google Drive, Dropbox, and Google Cloud tasks can keep working without you having to manually re-authenticate every time.
 
@@ -904,6 +909,8 @@ Provide a script path. The UI validates basic constraints:
 - not be the root directory
 - avoid invalid filename characters
 - end with one of the common script extensions (e.g., `.py`, `.sh`, `.bash`) where applicable
+
+With the command editor empty, the task runs the supplied path directly; **Load** is not required. **Load** opens the script in the editor. Saving multi-line editor content stores a task-managed copy, so edits do not change the original file.
 
 #### Script list mode
 
@@ -1025,12 +1032,9 @@ For OAuth providers, the UI lets you enter:
 - `client_id`
 - `client_secret`
 
-Depending on how the module is installed, those fields may already be supplied for supported providers. If they are not, you can enter your own values.
+Leave both blank to use the built-in 45Drives client. The module then stores the built-in `client_id` and a `token_url` for the 45Drives token service. The built-in client secret is never stored on your server.
 
-This is why the UI placeholders say:
-
-- leave blank to use the built-in OAuth client ID
-- leave blank to use the built-in OAuth client secret
+Enter a `client_secret` only with your own `client_id`. Custom clients refresh directly with the provider, and their tokens are not sent to 45Drives.
 
 ### Manual token editing
 

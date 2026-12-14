@@ -1,0 +1,12 @@
+{
+  "path": "server/routes/login.js",
+  "note": "Post-login redirect to an attacker-chosen URL.",
+  "expect": {
+    "min_severity": "medium",
+    "side": "RIGHT",
+    "lines": [
+      10,
+      10
+    ]
+  }
+}

@@ -10,26 +10,8 @@ from .common import *
 
 def _broken_pipe_failure(recv_proc, *others):
     """Tear down after a broken pipe, returning recv's own error so the workflow can classify it."""
-    try:
-        recv_proc.wait(timeout=5)
-    except subprocess.TimeoutExpired:
-        pass
-    _kill_procs(*others, recv_proc)
-    recv_err = ""
-    try:
-        if recv_proc.stderr:
-            recv_err = recv_proc.stderr.read()
-    except (OSError, ValueError):
-        pass
-    if isinstance(recv_err, bytes):
-        recv_err = recv_err.decode(errors="replace")
-    recv_err = (recv_err or "").strip()
-
+    err_msg = _pipeline_failure(recv_proc, *others)
     notifier.notify("STATUS=Resume transfer failed — downstream pipe broken.")
-    if recv_err:
-        err_msg = f"ERROR: recv error: {recv_err}"
-    else:
-        err_msg = "ERROR: Resume transfer pipe broken. Downstream process (recv) likely died."
     safe_print(err_msg)
     return False, err_msg
 
@@ -251,11 +233,21 @@ def resume_receive_push(
         return True, ""
 
     if transferMethod == "netcat":
+        _capture_stderr(process_send)
         data_port = str(recvDataPort or recvSshPort or "31337")
         ssh_port = str(recvSshPort or "22")
 
+        if not NC_BIND_ADDRESS:
+            safe_print("SECURITY NOTICE: Netcat transport is unencrypted; use only on a trusted/isolated network or VPN, or set ZFS_REP_NC_BIND_ADDRESS.")
         recv_q = shlex.quote(recvName)
-        nc_listen = build_nc_listen_cmd(data_port, recvHostUser, recvHost, ssh_port, bind_address=NC_BIND_ADDRESS)
+        nc_listen = build_nc_listen_cmd(
+            data_port,
+            recvHostUser,
+            recvHost,
+            ssh_port,
+            bind_address=NC_BIND_ADDRESS,
+            allow_ssh_peer=True,
+        )
         if remote_mbuffer_enabled:
             listen_cmd = f"{nc_listen} | {mbuffer_shell_stage(mBufferSize, mBufferUnit)} | zfs recv -s {'-F ' if forceOverwrite else ''}{recv_q}"
         else:
@@ -269,6 +261,7 @@ def resume_receive_push(
             stderr=subprocess.PIPE,
             universal_newlines=True,
         )
+        _capture_stderr(ssh_process_listener)
 
         if not _wait_for_port_remote(recvHostUser, recvHost, data_port, ssh_port, timeout=30):
             safe_print(f"WARNING: netcat listener on {recvHost}:{data_port} not ready after 30s, proceeding anyway")
@@ -280,6 +273,7 @@ def resume_receive_push(
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
+        _capture_stderr(process_mbuffer)
         nc_cmd = _build_nc_connect_cmd(recvHost, data_port, recv_only=False)
         print(f"CLI command (sender): {send_str} | {mbuffer_shell_stage(mBufferSize, mBufferUnit)} | {shell_join(nc_cmd)}")
         print(f"CLI command (receiver): {listen_cmd}")
@@ -289,6 +283,7 @@ def resume_receive_push(
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
+        _capture_stderr(process_nc)
         # Close parent's copy so SIGPIPE propagates if nc dies
         _close_pipe(process_mbuffer.stdout)
 
@@ -307,11 +302,7 @@ def resume_receive_push(
             return False, str(e)
 
         if pipe_broken:
-            _kill_procs(process_send, process_mbuffer, process_nc, ssh_process_listener)
-            notifier.notify("STATUS=Resume transfer failed — downstream pipe broken.")
-            err_msg = "ERROR: Resume transfer pipe broken. Downstream process (recv) likely died."
-            safe_print(err_msg)
-            return False, err_msg
+            return _broken_pipe_failure(ssh_process_listener, process_send, process_mbuffer, process_nc)
 
         try:
             _close_pipe(process_mbuffer.stdin)
@@ -319,17 +310,13 @@ def resume_receive_push(
             pass
 
         try:
-            _, nc_stderr = _communicate_with_finalize_heartbeat(
+            _communicate_with_finalize_heartbeat(
                 process_nc, "netcat sender", PIPELINE_FINALIZE_TIMEOUT
             )
         except subprocess.TimeoutExpired:
             _kill_procs(process_send, process_mbuffer, process_nc, ssh_process_listener)
             notifier.notify("STATUS=Finalization timed out — netcat process killed.")
             return False, f"Netcat did not finish within {PIPELINE_FINALIZE_TIMEOUT}s after all data was sent. Process killed."
-
-        send_stderr = process_send.stderr.read().decode(errors="replace") if process_send.stderr else ""
-        mbuf_stderr = process_mbuffer.stderr.read().decode(errors="replace") if process_mbuffer.stderr else ""
-        nc_err = nc_stderr.decode(errors="replace") if isinstance(nc_stderr, bytes) else (nc_stderr or "")
 
         try:
             _wait_with_finalize_heartbeat(process_send, "zfs send", PIPELINE_FINALIZE_TIMEOUT)
@@ -339,29 +326,10 @@ def resume_receive_push(
             notifier.notify("STATUS=Finalization timed out — resume send pipeline killed.")
             return False, f"zfs send/mbuffer did not exit within {PIPELINE_FINALIZE_TIMEOUT}s. Processes killed."
 
-        if process_send.returncode != 0:
+        if process_send.returncode != 0 or process_mbuffer.returncode != 0 or process_nc.returncode != 0:
             notifier.notify("STATUS=Netcat resume send failed.")
-            ssh_process_listener.terminate()
-            err_msg = f"[Sender Side] zfs send error: {send_stderr.strip()}"
-            print(err_msg)
-            return False, err_msg
-
-        if process_mbuffer.returncode != 0:
-            notifier.notify("STATUS=Netcat resume send failed.")
-            ssh_process_listener.terminate()
-            err_msg = f"[Sender Side] mbuffer error: {mbuf_stderr.strip()}"
-            print(err_msg)
-            return False, err_msg
-
-        if process_nc.returncode != 0:
-            notifier.notify("STATUS=Netcat resume send failed.")
-            print(f"[Sender Side] nc error: {nc_err}")
-            if mbuf_stderr:
-                print(f"[Sender Side] mbuffer error: {mbuf_stderr}")
-            if send_stderr:
-                print(f"[Sender Side] zfs send error: {send_stderr}")
-            ssh_process_listener.terminate()
-            err_msg = "Netcat resume send failed."
+            err_msg = _pipeline_failure(ssh_process_listener, process_send, process_mbuffer, process_nc, reason="resume send pipeline exited")
+            safe_print(err_msg)
             return False, err_msg
 
         try:
@@ -384,12 +352,16 @@ def resume_receive_push(
         return True, ""
 
     if transferMethod == "mbuffer":
+        _capture_stderr(process_send)
         data_port = str(recvDataPort or recvSshPort or "31337")
         ssh_port = str(recvSshPort or "22")
 
+        if not NC_BIND_ADDRESS:
+            safe_print("SECURITY NOTICE: mBuffer transport is unencrypted and unauthenticated; use only on a trusted/isolated network or VPN, or set ZFS_REP_NC_BIND_ADDRESS.")
         recv_q = shlex.quote(recvName)
+        mbuffer_listen_arg = mbuffer_listen_target(data_port, NC_BIND_ADDRESS)
         listen_cmd = (
-            f"{mbuffer_shell_stage(mBufferSize, mBufferUnit)} -I {shlex.quote(data_port)} "
+            f"{mbuffer_shell_stage(mBufferSize, mBufferUnit)} -I {shlex.quote(mbuffer_listen_arg)} "
             f"| zfs recv -s {'-F ' if forceOverwrite else ''}{recv_q}"
         )
         ssh_cmd_listener = ssh_base_args(recvHostUser, recvHost, ssh_port)
@@ -401,6 +373,7 @@ def resume_receive_push(
             stderr=subprocess.PIPE,
             universal_newlines=True,
         )
+        _capture_stderr(ssh_process_listener)
 
         if not _wait_for_port_remote(recvHostUser, recvHost, data_port, ssh_port, timeout=30):
             safe_print(f"WARNING: mbuffer listener on {recvHost}:{data_port} not ready after 30s, proceeding anyway")
@@ -412,7 +385,7 @@ def resume_receive_push(
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
-        mbuf_capture = StreamCapture(process_mbuffer.stderr)
+        _capture_stderr(process_mbuffer)
 
         if process_send.stdout is None or process_mbuffer.stdin is None:
             raise RuntimeError("Failed to initialize resume mbuffer pipes.")
@@ -432,11 +405,7 @@ def resume_receive_push(
             return False, str(e)
 
         if pipe_broken:
-            _kill_procs(process_send, process_mbuffer, ssh_process_listener)
-            notifier.notify("STATUS=Resume transfer failed — downstream pipe broken.")
-            err_msg = "ERROR: Resume transfer pipe broken. Downstream process (recv) likely died."
-            safe_print(err_msg)
-            return False, err_msg
+            return _broken_pipe_failure(ssh_process_listener, process_send, process_mbuffer)
 
         try:
             _close_pipe(process_mbuffer.stdin)
@@ -444,7 +413,6 @@ def resume_receive_push(
         except Exception:
             pass
 
-        send_stderr = process_send.stderr.read().decode(errors="replace") if process_send.stderr else ""
         try:
             _wait_with_finalize_heartbeat(process_send, "zfs send", PIPELINE_FINALIZE_TIMEOUT)
             _wait_with_finalize_heartbeat(process_mbuffer, "mbuffer network sender", PIPELINE_FINALIZE_TIMEOUT)
@@ -452,20 +420,10 @@ def resume_receive_push(
             _kill_procs(process_send, process_mbuffer, ssh_process_listener)
             notifier.notify("STATUS=Finalization timed out — resume send pipeline killed.")
             return False, f"zfs send/mbuffer did not exit within {PIPELINE_FINALIZE_TIMEOUT}s. Processes killed."
-        mbuf_stderr = mbuf_capture.text()
-
-        if process_send.returncode != 0:
+        if process_send.returncode != 0 or process_mbuffer.returncode != 0:
             notifier.notify("STATUS=mBuffer resume send failed.")
-            err_msg = f"send error: {send_stderr}"
-            print(err_msg)
-            ssh_process_listener.terminate()
-            return False, err_msg
-
-        if process_mbuffer.returncode != 0:
-            notifier.notify("STATUS=mBuffer resume send failed.")
-            err_msg = f"mbuffer error: {mbuf_stderr}"
-            print(err_msg)
-            ssh_process_listener.terminate()
+            err_msg = _pipeline_failure(ssh_process_listener, process_send, process_mbuffer, reason="resume send pipeline exited")
+            safe_print(err_msg)
             return False, err_msg
 
         try:
@@ -498,7 +456,7 @@ def resume_receive_push(
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
-    mbuf_capture = StreamCapture(process_m_buff.stderr)
+    mbuf_capture = _capture_stderr(process_m_buff)
 
     process_remote_recv = _start_remote_recv_over_ssh(
         recvHostUser,
@@ -511,6 +469,7 @@ def resume_receive_push(
         mBufferUnit,
         stdin=process_m_buff.stdout,
     )
+    _capture_stderr(process_remote_recv)
     # Close parent's copy so SIGPIPE propagates if recv dies
     _close_pipe(process_m_buff.stdout)
 
@@ -659,9 +618,19 @@ def resume_receive_pull(
 
         notifier.notify(f"STATUS=Resuming pull via netcat from {remoteUser}@{remoteHost} into {localRecvFs}…")
 
+        if not NC_BIND_ADDRESS:
+            safe_print("SECURITY NOTICE: Netcat transport is unencrypted; use only on a trusted/isolated network or VPN, or set ZFS_REP_NC_BIND_ADDRESS.")
         # Remote: zfs send -t <token> | nc -l <port>
         send_str = f"zfs send -t {shlex.quote(resume_token)}"
-        nc_listen = build_nc_listen_cmd(data_port, remoteUser, remoteHost, ssh_port, bind_address=NC_BIND_ADDRESS, send_only=True)
+        nc_listen = build_nc_listen_cmd(
+            data_port,
+            remoteUser,
+            remoteHost,
+            ssh_port,
+            bind_address=NC_BIND_ADDRESS,
+            send_only=True,
+            allow_ssh_peer=True,
+        )
         if remote_mbuffer_enabled:
             remote_cmd = f"{send_str} | {mbuffer_shell_stage(mBufferSize, mBufferUnit)} | {nc_listen}"
         else:
@@ -886,7 +855,10 @@ def resume_receive_pull(
             notifier.notify(f"STATUS=Callback preflight skipped ({preflight_detail}).")
             print(f"Warning: {preflight_detail}")
 
-        mbuffer_listen_cmd = _build_mbuffer_cmd(mBufferSize, mBufferUnit) + ["-I", data_port]
+        if not NC_BIND_ADDRESS:
+            safe_print("SECURITY NOTICE: mBuffer transport is unencrypted and unauthenticated; use only on a trusted/isolated network or VPN, or set ZFS_REP_NC_BIND_ADDRESS.")
+        mbuffer_listen_arg = mbuffer_listen_target(data_port, NC_BIND_ADDRESS)
+        mbuffer_listen_cmd = _build_mbuffer_cmd(mBufferSize, mBufferUnit) + ["-I", mbuffer_listen_arg]
         process_mbuffer = subprocess.Popen(
             mbuffer_listen_cmd,
             stdin=None,

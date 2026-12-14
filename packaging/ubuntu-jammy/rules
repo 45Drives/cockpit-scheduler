@@ -1,4 +1,6 @@
 #!/usr/bin/make -f
+export OS_PACKAGE_RELEASE=jammy
+
 # See debhelper(7) (uncomment to enable)
 # output every command that modifies files on the build system.
 #export DH_VERBOSE = 1
@@ -38,9 +40,7 @@ override_dh_auto_install:
 		mkdir -p "$$(dirname "$$OUTPUT")"; \
 		sed \
 		  -e "s|YOUR_GOOGLE_CLIENT_ID|$${GOOGLE_CLIENT_ID}|g" \
-		  -e "s|YOUR_GOOGLE_CLIENT_SECRET|$${GOOGLE_CLIENT_SECRET}|g" \
 		  -e "s|YOUR_DROPBOX_CLIENT_ID|$${DROPBOX_CLIENT_ID}|g" \
-		  -e "s|YOUR_DROPBOX_CLIENT_SECRET|$${DROPBOX_CLIENT_SECRET}|g" \
 		  "$$TEMPLATE" > "$$OUTPUT"; \
 		chmod 600 "$$OUTPUT"; \
 		rm -f "$$TEMPLATE"; \

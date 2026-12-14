@@ -1,0 +1,12 @@
+{
+  "path": "system_files/etc/sudoers.d/app",
+  "note": "Wildcard sudo rules let the web user write arbitrary files as root.",
+  "expect": {
+    "min_severity": "high",
+    "side": "RIGHT",
+    "lines": [
+      2,
+      3
+    ]
+  }
+}
