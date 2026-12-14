@@ -52,6 +52,7 @@ const compiled = await build({
           export const server = {};
           export const unwrap = async value => value;
           export class Command {}
+          export class NotFound extends Error {}
           export class File {
             constructor(_server, path) { this.path = path; }
             async write(body) { globalThis.qaState.writes.push([this.path, body]); }
@@ -66,7 +67,8 @@ const compiled = await build({
           export const execCommand = async argv => {
             globalThis.qaState.commands.push(argv);
             if (globalThis.qaState.failCleanup && argv[0] === 'rm') throw new Error('Permission denied');
-            return {stdout:'',stderr:'',exitStatus:0,proc:{exitStatus:0}};
+            const stdout = argv[0] === 'systemctl' && argv[1] === 'show' ? globalThis.qaState.serviceShow ?? '' : '';
+            return {stdout,stderr:'',exitStatus:0,proc:{exitStatus:0}};
           };
           export const execCommandWithStdin = execCommand;
         `,
@@ -205,7 +207,10 @@ for (const hidden of [false, true]) {
       view.state.selectedRowIndex = 0;
       view.state.expandedTaskName = task.name;
       view.state.taskTableRow = [row.vm];
-      view.state.myTaskLog.getLatestEntryFor = async () => ({ exitCode: failed ? 1 : 0, output: '' });
+      const poller = new TaskExecutionLog([]);
+      const unit = await poller.fullUnitNameForLogs(task);
+      poller.primeServiceShow(unit, failed ? 'ActiveState=inactive\nExecMainStatus=0' : 'ActiveState=failed\nExecMainStatus=90');
+      qaState.serviceShow = failed ? 'ActiveState=failed\nExecMainStatus=90' : 'ActiveState=inactive\nExecMainStatus=0';
       await view.state.runNowYes();
       assert.equal(view.state.globalLive.lastRunFor(task), `${outcome} at ${completed}`);
       assert.equal(row.state.lastRunText, `${outcome} at ${completed}`);

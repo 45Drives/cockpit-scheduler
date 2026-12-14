@@ -211,7 +211,7 @@ export class TaskExecutionLog {
      * show` and never touches journalctl, so it is safe to call on a poll
      * interval for every visible task.
      */
-    private async fetchRunMeta(taskInstance: TaskInstanceType): Promise<{
+    private async fetchRunMeta(taskInstance: TaskInstanceType, source: 'poll' | 'fresh'): Promise<{
         unit: string;
         exitCode: number;
         startTime: string;
@@ -250,7 +250,8 @@ export class TaskExecutionLog {
         }
 
         // --- LEGACY path (system units)
-        const primed = TaskExecutionLog.primedServiceShow.get(unit);
+        // A fast manual run can finish before the previous poll's exit code expires.
+        const primed = source === 'poll' ? TaskExecutionLog.primedServiceShow.get(unit) : undefined;
         let kv: Record<string, string>;
 
         if (primed && Date.now() - primed.at < TaskExecutionLog.PRIME_TTL_MS && primed.kv['ExecMainStatus'] !== undefined) {
@@ -288,7 +289,7 @@ export class TaskExecutionLog {
      */
     async getLatestStatusFor(taskInstance: TaskInstanceType): Promise<TaskExecutionResult | false> {
         try {
-            const meta = await this.fetchRunMeta(taskInstance);
+            const meta = await this.fetchRunMeta(taskInstance, 'poll');
             return new TaskExecutionResult(meta.exitCode, '', meta.startTime, meta.finishTime, meta.running, meta.cycleStartTime, meta.restarts);
         } catch (e) {
             console.warn('getLatestStatusFor failed:', errorString(e));
@@ -299,7 +300,7 @@ export class TaskExecutionLog {
     async getLatestEntryFor(taskInstance: TaskInstanceType) {
         try {
             const { unit, exitCode, startTime, cycleStartTime, finishTime, restarts, invocationId, running, journalAvailable } =
-                await this.fetchRunMeta(taskInstance);
+                await this.fetchRunMeta(taskInstance, 'fresh');
 
             if (!journalAvailable) {
                 return new TaskExecutionResult(exitCode, '', startTime, finishTime, running, cycleStartTime, restarts);
