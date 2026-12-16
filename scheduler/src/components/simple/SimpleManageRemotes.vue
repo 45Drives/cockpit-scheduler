@@ -571,14 +571,26 @@ function oAuthBtn(p: CloudSyncProvider) {
     window.addEventListener('message', handler)
     activeOAuthHandler = handler
 
-    // Try opening directly (works in standalone browser Cockpit)
-    authPopup = window.open(url, '_blank')
+    // Storage Wizard opens window.open URLs externally but returns null. Use its relay exclusively.
+    let relay: Window | undefined
+    try {
+        const top = window.top as (Window & { __oauthRelayInstalled?: boolean }) | null
+        if (top?.__oauthRelayInstalled) relay = top
+    } catch (error) {
+        // A cross-origin host cannot provide the same-origin relay.
+        if (!(error instanceof DOMException && error.name === 'SecurityError')) throw error
+    }
+    if (!relay) authPopup = window.open(url, '_blank')
     if (!authPopup) {
-        // Popup blocked — ask same-origin parent frame chain to open it (Electron relay).
         const msg = { type: '45d-oauth-request', url }
         const targetOrigin = window.location.origin
-        try { window.parent?.postMessage(msg, targetOrigin) } catch { /* ignore */ }
-        try { if (window.top !== window.parent) window.top?.postMessage(msg, targetOrigin) } catch { /* ignore */ }
+        if (relay) {
+            relay.postMessage(msg, targetOrigin)
+        } else {
+            // Preserve the blocked-popup fallback for other hosts.
+            try { window.parent?.postMessage(msg, targetOrigin) } catch { /* ignore */ }
+            try { if (window.top !== window.parent) window.top?.postMessage(msg, targetOrigin) } catch { /* ignore */ }
+        }
         pushNotification(new Notification(
             'Authenticating…',
             'A sign-in window should open shortly.',

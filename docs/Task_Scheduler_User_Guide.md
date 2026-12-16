@@ -1009,6 +1009,8 @@ The built-in OAuth popup flow is used for:
 
 ### How OAuth works
 
+In Simple View, **Reconnect** opens one sign-in window in your default browser when using Storage Wizard. In standalone Cockpit, it opens a browser popup.
+
 When you click **Authenticate with ...**:
 
 1. the module opens a secure sign-in popup for the selected provider
