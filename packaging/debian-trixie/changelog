@@ -1,3 +1,9 @@
+cockpit-scheduler (1.10.1-2trixie) trixie; urgency=medium
+
+  * Updates build with OAuth popup fix for Storage Wizard usage
+
+ -- Jordan Keough <jkeough@45drives.com>  Wed, 16 Dec 2026 07:18:07 -0400
+
 cockpit-scheduler (1.10.1-1trixie) trixie; urgency=medium
 
   * Improved security, cloud sync and OAuth token refresh reliability, fixed ZFS
